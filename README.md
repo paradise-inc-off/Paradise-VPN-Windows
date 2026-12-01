@@ -15,7 +15,7 @@
   <img src="https://img.shields.io/badge/C%23-WinUI%203-512BD4?style=for-the-badge&logo=dotnet&logoColor=white" alt="C# and WinUI 3">
 </p>
 
-Официальный Windows-клиент **Paradise VPN** с нативным VPN-подключением, современным интерфейсом Windows 11 и управлением аккаунтом прямо из приложения.
+Официальный Windows-клиент **Paradise VPN** с нативным VPN-подключением, современным интерфейсом и управлением аккаунтом прямо из приложения.
 
 ---
 
