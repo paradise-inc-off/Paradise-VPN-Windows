@@ -1,0 +1,113 @@
+@font-face {
+  font-family: "Fraunces"; src: url("/fonts/Fraunces.woff2") format("woff2");
+  font-weight: 100 900; font-display: swap; unicode-range: U+0000-024F,U+1E00-1EFF;
+}
+@font-face {
+  font-family: "Literata"; src: url("/fonts/Literata-Cyrillic.woff2") format("woff2");
+  font-weight: 200 900; font-display: swap; unicode-range: U+0400-052F;
+}
+@font-face {
+  font-family: "Space Grotesk"; src: url("/fonts/SpaceGrotesk.woff2") format("woff2");
+  font-weight: 300 700; font-display: swap; unicode-range: U+0000-024F,U+1E00-1EFF;
+}
+@font-face {
+  font-family: "Onest"; src: url("/fonts/onest-variable.ttf") format("truetype");
+  font-weight: 100 900; font-display: swap;
+}
+@font-face {
+  font-family: "Space Mono"; src: url("/fonts/SpaceMono.woff2") format("woff2");
+  font-weight: 400; font-display: swap;
+}
+:root {
+  --motion-enter: 220ms;
+  --motion-easing: cubic-bezier(.22, 1, .36, 1);
+  --paradise-mono: "Space Mono", Consolas, monospace;
+  color-scheme: light dark;
+}
+html, body, #root { min-height: 100%; margin: 0; }
+img { -webkit-user-drag: none; }
+#root { position: relative; isolation: isolate; }
+
+.brand-mark {
+  display: block;
+  flex: none;
+  background: currentColor;
+  mask: url("/paradise-mark.svg") center / contain no-repeat;
+}
+.brand-wordmark {
+  display: inline-flex; align-items: center; gap: 8px; white-space: nowrap;
+  font: 700 24px/1.1 "Space Grotesk", sans-serif;
+  letter-spacing: -.045em;
+}
+.brand-wordmark sup {
+  margin-left: 2px;
+  font: 400 9px/1 var(--paradise-mono);
+  color: var(--paradise-on-surface-variant);
+  letter-spacing: 0;
+}
+
+.app-shell { color: var(--paradise-on-surface); background: var(--paradise-surface); }
+.app-header {
+  display: flex; align-items: center; padding: 0 24px; min-height: 56px;
+  border-bottom: 1px solid var(--paradise-outline);
+}
+.nav-rail {
+  overflow-y: auto;
+  background: var(--paradise-surface-low);
+  border-right: 1px solid var(--paradise-outline);
+}
+.nav-pill {
+  display: grid; width: 36px; height: 32px; place-items: center; border-radius: 2px;
+  transition: background-color 160ms ease, color 160ms ease;
+}
+.nav-destination:hover .nav-pill { background: var(--paradise-surface-highest); }
+.nav-destination[data-selected="true"] .nav-pill {
+  background: var(--paradise-primary-container);
+  color: var(--mui-palette-primary-main);
+}
+:focus-visible { outline: 2px solid var(--mui-palette-primary-main); outline-offset: 2px; }
+
+.page-content { overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
+.screen-view { width: min(100%, 1180px); margin: 0 auto; animation: paradise-forward var(--motion-enter) var(--motion-easing) both; }
+.screen-view[data-motion="back"] { animation-name: paradise-back; }
+@keyframes paradise-forward { from { opacity: 0; transform: translateY(6px); } }
+@keyframes paradise-back { from { opacity: 0; transform: translateY(-4px); } }
+.MuiDialog-paper { animation: paradise-forward var(--motion-enter) var(--motion-easing); }
+
+.home-layout {
+  display: grid; grid-template-columns: minmax(0, 1fr);
+  gap: 16px; align-items: start; max-width: 660px; margin: 8px auto 0;
+}
+.connection-status { animation: paradise-forward var(--motion-enter) var(--motion-easing) both; }
+.location-link.MuiButtonBase-root {
+  display: flex; align-items: center; gap: 14px;
+  text-align: start; min-width: 0; min-height: 56px; padding: 12px;
+  border: 1px solid var(--paradise-outline); border-radius: 2px;
+}
+.location-link:hover { background: var(--paradise-surface-highest); }
+.technical-value { font-family: var(--paradise-mono) !important; }
+
+.auth-layout {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 440px);
+  min-height: 100dvh; align-content: center; align-items: center;
+  gap: clamp(24px, 6vw, 90px); padding: clamp(24px, 5vw, 72px);
+  max-width: 1200px; margin-inline: auto;
+}
+.auth-layout .brand-mark { margin-left: -12px; }
+.auth-tabs.MuiToggleButtonGroup-root { display: flex; margin-bottom: 16px; }
+.auth-tabs .MuiToggleButton-root { flex: 1; min-width: 0; }
+.auth-tabs .MuiToggleButton-root.Mui-selected {
+  background: var(--paradise-on-surface); color: var(--paradise-surface);
+}
+.MuiButtonBase-root:active:not(.Mui-disabled) { scale: .98; }
+.MuiButtonBase-root { transition: scale 160ms var(--motion-easing), background-color 160ms ease, color 160ms ease; }
+.pressable:active:not(:has(.MuiButtonBase-root:active)) { scale: .98; }
+
+@media (max-width: 740px) {
+  .page-content { padding-inline: 16px !important; }
+  .auth-layout { grid-template-columns: minmax(0, 1fr); max-width: 510px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition-duration: .01ms !important; }
+  .MuiButtonBase-root:active:not(.Mui-disabled), .pressable:active { scale: none; transform: none !important; }
+}

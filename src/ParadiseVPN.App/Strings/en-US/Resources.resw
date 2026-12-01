@@ -1,0 +1,127 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="OnboardingTitle.Text" xml:space="preserve"><value>Welcome to Paradise VPN</value></data>
+  <data name="OnboardingSubtitle.Text" xml:space="preserve"><value>Open internet in one click — native for Windows 11</value></data>
+  <data name="OnboardingRouteTitle.Text" xml:space="preserve"><value>Choose a route</value></data>
+  <data name="OnboardingRouteBody.Text" xml:space="preserve"><value>Choose a location yourself or leave Automatic selected — Paradise will find the best route.</value></data>
+  <data name="OnboardingAutoTitle.Text" xml:space="preserve"><value>Auto bypasses restrictions</value></data>
+  <data name="OnboardingAutoBody.Text" xml:space="preserve"><value>Auto checks servers and switches to an available bypass route when needed.</value></data>
+  <data name="OnboardingTrialTitle.Text" xml:space="preserve"><value>Try before you buy</value></data>
+  <data name="OnboardingTrialBody.Text" xml:space="preserve"><value>After signing in, we will check trial availability and offer activation in the app.</value></data>
+  <data name="OnboardingInfo.Message" xml:space="preserve"><value>On first connection, Windows will request administrator permission to create the secure tunnel.</value></data>
+  <data name="OnboardingStart.Content" xml:space="preserve"><value>Get started</value></data>
+  <data name="LoginLead.Text" xml:space="preserve"><value>Fast, private internet without borders. Built for Windows 11.</value></data>
+  <data name="LoginFeatureRouting.Text" xml:space="preserve"><value>VLESS and automatic routing</value></data>
+  <data name="LoginFeatureSpeed.Text" xml:space="preserve"><value>Up to 10 Gbit/s</value></data>
+  <data name="LoginFeatureDevices.Text" xml:space="preserve"><value>One subscription for multiple devices</value></data>
+  <data name="LoginTitle.Text" xml:space="preserve"><value>Sign in</value></data>
+  <data name="LoginSubtitle.Text" xml:space="preserve"><value>Sign in to your Paradise VPN account</value></data>
+  <data name="LoginPassword.Header" xml:space="preserve"><value>Password</value></data>
+  <data name="LoginPassword.PlaceholderText" xml:space="preserve"><value>Enter password</value></data>
+  <data name="LoginButton.Content" xml:space="preserve"><value>Sign in</value></data>
+  <data name="TelegramLogin.Text" xml:space="preserve"><value>Sign in with Telegram</value></data>
+  <data name="NoAccount.Text" xml:space="preserve"><value>No account?</value></data>
+  <data name="RegisterLink.Content" xml:space="preserve"><value>Create account</value></data>
+  <data name="RegisterTitle.Text" xml:space="preserve"><value>Create account</value></data>
+  <data name="RegisterSubtitle.Text" xml:space="preserve"><value>Register with email</value></data>
+  <data name="RegisterName.Header" xml:space="preserve"><value>Name</value></data>
+  <data name="RegisterName.PlaceholderText" xml:space="preserve"><value>What should we call you?</value></data>
+  <data name="RegisterPassword.Header" xml:space="preserve"><value>Password</value></data>
+  <data name="RegisterPassword.PlaceholderText" xml:space="preserve"><value>At least 8 characters</value></data>
+  <data name="RegisterConfirm.Header" xml:space="preserve"><value>Confirm password</value></data>
+  <data name="LegalConsent.Content" xml:space="preserve"><value>I accept the terms of service and privacy policy</value></data>
+  <data name="RegisterButton.Content" xml:space="preserve"><value>Create account</value></data>
+  <data name="BackToLogin.Content" xml:space="preserve"><value>I already have an account</value></data>
+  <data name="NavHome.Content" xml:space="preserve"><value>Home</value></data>
+  <data name="NavLocations.Content" xml:space="preserve"><value>Locations</value></data>
+  <data name="NavSubscription.Content" xml:space="preserve"><value>Subscription</value></data>
+  <data name="NavBalance.Content" xml:space="preserve"><value>Balance</value></data>
+  <data name="NavMore.Content" xml:space="preserve"><value>More</value></data>
+  <data name="NavSettings.Content" xml:space="preserve"><value>Settings</value></data>
+  <data name="HomeLocationLabel.Text" xml:space="preserve"><value>Location</value></data>
+  <data name="HomeSubscriptionLabel.Text" xml:space="preserve"><value>Subscription</value></data>
+  <data name="ManageSubscription.Content" xml:space="preserve"><value>Manage</value></data>
+  <data name="HomeBalanceLabel.Text" xml:space="preserve"><value>Balance</value></data>
+  <data name="HomeBalanceHint.Text" xml:space="preserve"><value>Available for renewal</value></data>
+  <data name="HomeProtocolLabel.Text" xml:space="preserve"><value>Protocol</value></data>
+  <data name="HomeSpeedLabel.Text" xml:space="preserve"><value>Speed</value></data>
+  <data name="HomeSpeedValue.Text" xml:space="preserve"><value>10 Gbit/s</value></data>
+  <data name="HomeDevicesLabel.Text" xml:space="preserve"><value>Devices</value></data>
+  <data name="HomeLocationsLabel.Text" xml:space="preserve"><value>Locations</value></data>
+  <data name="LocationsTitle.Text" xml:space="preserve"><value>Locations</value></data>
+  <data name="LocationsSubtitle.Text" xml:space="preserve"><value>Choose a server or let Paradise select the route</value></data>
+  <data name="SubscriptionTitle.Text" xml:space="preserve"><value>Subscription</value></data>
+  <data name="SubscriptionSubtitle.Text" xml:space="preserve"><value>Plan, devices and renewal</value></data>
+  <data name="AutopayTitle.Text" xml:space="preserve"><value>Automatic renewal</value></data>
+  <data name="AutopaySubtitle.Text" xml:space="preserve"><value>Automatically renew the active subscription</value></data>
+  <data name="TrialAvailableTitle.Text" xml:space="preserve"><value>Trial available</value></data>
+  <data name="ActivateTrialButton.Content" xml:space="preserve"><value>Activate</value></data>
+  <data name="RenewalTitle.Text" xml:space="preserve"><value>Renewal</value></data>
+  <data name="CopySubscriptionLink.Content" xml:space="preserve"><value>Copy subscription link</value></data>
+  <data name="MyDevicesTitle.Text" xml:space="preserve"><value>My devices</value></data>
+  <data name="RenameDeviceMenu.Text" xml:space="preserve"><value>Rename</value></data>
+  <data name="DisconnectDeviceMenu.Text" xml:space="preserve"><value>Disconnect</value></data>
+  <data name="BalanceTitle.Text" xml:space="preserve"><value>Balance</value></data>
+  <data name="BalanceSubtitle.Text" xml:space="preserve"><value>Top up and activate promo codes</value></data>
+  <data name="BalanceAvailable.Text" xml:space="preserve"><value>Available</value></data>
+  <data name="TopUpTitle.Text" xml:space="preserve"><value>Top up balance</value></data>
+  <data name="TopUpAmount.Header" xml:space="preserve"><value>Amount, ₽</value></data>
+  <data name="PaymentMethod.Header" xml:space="preserve"><value>Payment method</value></data>
+  <data name="PaymentHint.Text" xml:space="preserve"><value>Telegram Stars opens Paradise VPN Bot. YooKassa is the default bank payment option.</value></data>
+  <data name="PayButton.Content" xml:space="preserve"><value>Continue to payment</value></data>
+  <data name="PromoTitle.Text" xml:space="preserve"><value>Promo code</value></data>
+  <data name="PromoInput.PlaceholderText" xml:space="preserve"><value>Enter promo code</value></data>
+  <data name="PromoActivate.Content" xml:space="preserve"><value>Activate</value></data>
+  <data name="MoreTitle.Text" xml:space="preserve"><value>More</value></data>
+  <data name="MoreSubtitle.Text" xml:space="preserve"><value>Account, bonuses, gifts and support</value></data>
+  <data name="CabinetButton.Content" xml:space="preserve"><value>Account</value></data>
+  <data name="ReferralTitle.Text" xml:space="preserve"><value>Referral program</value></data>
+  <data name="CopyReferralButton.Content" xml:space="preserve"><value>Copy referral link</value></data>
+  <data name="GiftsTitle.Text" xml:space="preserve"><value>Gifts</value></data>
+  <data name="GiftInput.PlaceholderText" xml:space="preserve"><value>Gift code</value></data>
+  <data name="ActivateGiftButton.Content" xml:space="preserve"><value>Activate gift</value></data>
+  <data name="SupportTitle.Text" xml:space="preserve"><value>Support</value></data>
+  <data name="TicketTitleInput.Header" xml:space="preserve"><value>Subject</value></data>
+  <data name="TicketTitleInput.PlaceholderText" xml:space="preserve"><value>Describe your question briefly</value></data>
+  <data name="TicketMessageInput.Header" xml:space="preserve"><value>Message</value></data>
+  <data name="TicketMessageInput.PlaceholderText" xml:space="preserve"><value>What happened?</value></data>
+  <data name="CreateTicketButton.Content" xml:space="preserve"><value>Create ticket</value></data>
+  <data name="InformationTitle.Text" xml:space="preserve"><value>Information</value></data>
+  <data name="NewsButton.Content" xml:space="preserve"><value>News</value></data>
+  <data name="WebCabinetButton.Content" xml:space="preserve"><value>Web account</value></data>
+  <data name="AppearanceSection.Text" xml:space="preserve"><value>Appearance</value></data>
+  <data name="ThemeTitle.Text" xml:space="preserve"><value>Theme</value></data>
+  <data name="ThemeSubtitle.Text" xml:space="preserve"><value>Use the dark Paradise VPN theme</value></data>
+  <data name="BackdropTitle.Text" xml:space="preserve"><value>App backdrop</value></data>
+  <data name="BackdropSubtitle.Text" xml:space="preserve"><value>Windows 11 system material</value></data>
+  <data name="LanguageTitle.Text" xml:space="preserve"><value>Language</value></data>
+  <data name="LanguageSubtitle.Text" xml:space="preserve"><value>Application interface language</value></data>
+  <data name="LanguageRussian.Content" xml:space="preserve"><value>Russian</value></data>
+  <data name="LanguageEnglish.Content" xml:space="preserve"><value>English</value></data>
+  <data name="GeneralSection.Text" xml:space="preserve"><value>General</value></data>
+  <data name="AutoStartTitle.Text" xml:space="preserve"><value>Start with Windows</value></data>
+  <data name="AutoStartSubtitle.Text" xml:space="preserve"><value>Paradise VPN will be available right after sign-in</value></data>
+  <data name="RefreshOnLaunchTitle.Text" xml:space="preserve"><value>Update on launch</value></data>
+  <data name="RefreshOnLaunchSubtitle.Text" xml:space="preserve"><value>Download the latest subscription configuration</value></data>
+  <data name="BackgroundRefreshTitle.Text" xml:space="preserve"><value>Background update</value></data>
+  <data name="BackgroundRefreshSubtitle.Text" xml:space="preserve"><value>Configuration check interval</value></data>
+  <data name="RefreshDisabled.Content" xml:space="preserve"><value>Disabled</value></data>
+  <data name="Refresh6Hours.Content" xml:space="preserve"><value>Every 6 hours</value></data>
+  <data name="Refresh12Hours.Content" xml:space="preserve"><value>Every 12 hours</value></data>
+  <data name="Refresh24Hours.Content" xml:space="preserve"><value>Every 24 hours</value></data>
+  <data name="SubscriptionConfigTitle.Text" xml:space="preserve"><value>Subscription configuration</value></data>
+  <data name="RefreshNowButton.Content" xml:space="preserve"><value>Update now</value></data>
+  <data name="DiagnosticsSection.Text" xml:space="preserve"><value>Diagnostics</value></data>
+  <data name="OpenLogButton.Content" xml:space="preserve"><value>Open log</value></data>
+  <data name="DeviceIdTitle.Text" xml:space="preserve"><value>Device identifier</value></data>
+  <data name="CopyHwidButton.Content" xml:space="preserve"><value>Copy HWID</value></data>
+  <data name="AboutSection.Text" xml:space="preserve"><value>About</value></data>
+  <data name="AboutAppTitle.Text" xml:space="preserve"><value>Paradise VPN for Windows</value></data>
+  <data name="AboutCabinetButton.Content" xml:space="preserve"><value>Account</value></data>
+  <data name="LogoutButton.Content" xml:space="preserve"><value>Sign out</value></data>
+</root>
+

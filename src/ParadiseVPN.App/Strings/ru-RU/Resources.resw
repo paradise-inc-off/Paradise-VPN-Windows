@@ -1,0 +1,127 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="OnboardingTitle.Text" xml:space="preserve"><value>Добро пожаловать в Paradise VPN</value></data>
+  <data name="OnboardingSubtitle.Text" xml:space="preserve"><value>Свободный интернет в один клик — нативно для Windows 11</value></data>
+  <data name="OnboardingRouteTitle.Text" xml:space="preserve"><value>Выберите маршрут</value></data>
+  <data name="OnboardingRouteBody.Text" xml:space="preserve"><value>Выбирайте локацию вручную или оставьте «Автоматически» — Paradise сам подберёт лучший маршрут.</value></data>
+  <data name="OnboardingAutoTitle.Text" xml:space="preserve"><value>Auto обходит ограничения</value></data>
+  <data name="OnboardingAutoBody.Text" xml:space="preserve"><value>Auto проверяет серверы и при необходимости переключается на доступный маршрут обхода ограничений.</value></data>
+  <data name="OnboardingTrialTitle.Text" xml:space="preserve"><value>Попробуйте перед покупкой</value></data>
+  <data name="OnboardingTrialBody.Text" xml:space="preserve"><value>После входа мы проверим доступность пробного периода и предложим активировать его в приложении.</value></data>
+  <data name="OnboardingInfo.Message" xml:space="preserve"><value>На первом подключении Windows запросит разрешение администратора для создания защищённого туннеля.</value></data>
+  <data name="OnboardingStart.Content" xml:space="preserve"><value>Начать</value></data>
+  <data name="LoginLead.Text" xml:space="preserve"><value>Быстрый и приватный интернет без границ. Для Windows 11.</value></data>
+  <data name="LoginFeatureRouting.Text" xml:space="preserve"><value>VLESS и автоматический маршрут</value></data>
+  <data name="LoginFeatureSpeed.Text" xml:space="preserve"><value>До 10 Гбит/с</value></data>
+  <data name="LoginFeatureDevices.Text" xml:space="preserve"><value>Одна подписка для нескольких устройств</value></data>
+  <data name="LoginTitle.Text" xml:space="preserve"><value>Вход</value></data>
+  <data name="LoginSubtitle.Text" xml:space="preserve"><value>Войдите в аккаунт Paradise VPN</value></data>
+  <data name="LoginPassword.Header" xml:space="preserve"><value>Пароль</value></data>
+  <data name="LoginPassword.PlaceholderText" xml:space="preserve"><value>Введите пароль</value></data>
+  <data name="LoginButton.Content" xml:space="preserve"><value>Войти</value></data>
+  <data name="TelegramLogin.Text" xml:space="preserve"><value>Войти через Telegram</value></data>
+  <data name="NoAccount.Text" xml:space="preserve"><value>Нет аккаунта?</value></data>
+  <data name="RegisterLink.Content" xml:space="preserve"><value>Зарегистрироваться</value></data>
+  <data name="RegisterTitle.Text" xml:space="preserve"><value>Создание аккаунта</value></data>
+  <data name="RegisterSubtitle.Text" xml:space="preserve"><value>Регистрация по e-mail</value></data>
+  <data name="RegisterName.Header" xml:space="preserve"><value>Имя</value></data>
+  <data name="RegisterName.PlaceholderText" xml:space="preserve"><value>Как к вам обращаться</value></data>
+  <data name="RegisterPassword.Header" xml:space="preserve"><value>Пароль</value></data>
+  <data name="RegisterPassword.PlaceholderText" xml:space="preserve"><value>Минимум 8 символов</value></data>
+  <data name="RegisterConfirm.Header" xml:space="preserve"><value>Повторите пароль</value></data>
+  <data name="LegalConsent.Content" xml:space="preserve"><value>Я принимаю условия сервиса и политику конфиденциальности</value></data>
+  <data name="RegisterButton.Content" xml:space="preserve"><value>Создать аккаунт</value></data>
+  <data name="BackToLogin.Content" xml:space="preserve"><value>У меня уже есть аккаунт</value></data>
+  <data name="NavHome.Content" xml:space="preserve"><value>Главная</value></data>
+  <data name="NavLocations.Content" xml:space="preserve"><value>Локации</value></data>
+  <data name="NavSubscription.Content" xml:space="preserve"><value>Подписка</value></data>
+  <data name="NavBalance.Content" xml:space="preserve"><value>Баланс</value></data>
+  <data name="NavMore.Content" xml:space="preserve"><value>Ещё</value></data>
+  <data name="NavSettings.Content" xml:space="preserve"><value>Настройки</value></data>
+  <data name="HomeLocationLabel.Text" xml:space="preserve"><value>Локация</value></data>
+  <data name="HomeSubscriptionLabel.Text" xml:space="preserve"><value>Подписка</value></data>
+  <data name="ManageSubscription.Content" xml:space="preserve"><value>Управлять</value></data>
+  <data name="HomeBalanceLabel.Text" xml:space="preserve"><value>Баланс</value></data>
+  <data name="HomeBalanceHint.Text" xml:space="preserve"><value>Доступно для продления</value></data>
+  <data name="HomeProtocolLabel.Text" xml:space="preserve"><value>Протокол</value></data>
+  <data name="HomeSpeedLabel.Text" xml:space="preserve"><value>Скорость</value></data>
+  <data name="HomeSpeedValue.Text" xml:space="preserve"><value>10 Гбит/с</value></data>
+  <data name="HomeDevicesLabel.Text" xml:space="preserve"><value>Устройства</value></data>
+  <data name="HomeLocationsLabel.Text" xml:space="preserve"><value>Локации</value></data>
+  <data name="LocationsTitle.Text" xml:space="preserve"><value>Локации</value></data>
+  <data name="LocationsSubtitle.Text" xml:space="preserve"><value>Выберите сервер или доверьте маршрут Paradise</value></data>
+  <data name="SubscriptionTitle.Text" xml:space="preserve"><value>Подписка</value></data>
+  <data name="SubscriptionSubtitle.Text" xml:space="preserve"><value>Тариф, устройства и продление</value></data>
+  <data name="AutopayTitle.Text" xml:space="preserve"><value>Автопродление</value></data>
+  <data name="AutopaySubtitle.Text" xml:space="preserve"><value>Автоматически продлевать активную подписку</value></data>
+  <data name="TrialAvailableTitle.Text" xml:space="preserve"><value>Пробный период доступен</value></data>
+  <data name="ActivateTrialButton.Content" xml:space="preserve"><value>Активировать</value></data>
+  <data name="RenewalTitle.Text" xml:space="preserve"><value>Продление</value></data>
+  <data name="CopySubscriptionLink.Content" xml:space="preserve"><value>Скопировать ссылку подписки</value></data>
+  <data name="MyDevicesTitle.Text" xml:space="preserve"><value>Мои устройства</value></data>
+  <data name="RenameDeviceMenu.Text" xml:space="preserve"><value>Переименовать</value></data>
+  <data name="DisconnectDeviceMenu.Text" xml:space="preserve"><value>Отключить</value></data>
+  <data name="BalanceTitle.Text" xml:space="preserve"><value>Баланс</value></data>
+  <data name="BalanceSubtitle.Text" xml:space="preserve"><value>Пополнение и активация промокодов</value></data>
+  <data name="BalanceAvailable.Text" xml:space="preserve"><value>Доступно</value></data>
+  <data name="TopUpTitle.Text" xml:space="preserve"><value>Пополнить баланс</value></data>
+  <data name="TopUpAmount.Header" xml:space="preserve"><value>Сумма, ₽</value></data>
+  <data name="PaymentMethod.Header" xml:space="preserve"><value>Способ оплаты</value></data>
+  <data name="PaymentHint.Text" xml:space="preserve"><value>Для Telegram Stars откроется Paradise VPN Bot. Для банковской оплаты по умолчанию выбрана YooKassa.</value></data>
+  <data name="PayButton.Content" xml:space="preserve"><value>Перейти к оплате</value></data>
+  <data name="PromoTitle.Text" xml:space="preserve"><value>Промокод</value></data>
+  <data name="PromoInput.PlaceholderText" xml:space="preserve"><value>Введите промокод</value></data>
+  <data name="PromoActivate.Content" xml:space="preserve"><value>Активировать</value></data>
+  <data name="MoreTitle.Text" xml:space="preserve"><value>Ещё</value></data>
+  <data name="MoreSubtitle.Text" xml:space="preserve"><value>Аккаунт, бонусы, подарки и поддержка</value></data>
+  <data name="CabinetButton.Content" xml:space="preserve"><value>Личный кабинет</value></data>
+  <data name="ReferralTitle.Text" xml:space="preserve"><value>Реферальная программа</value></data>
+  <data name="CopyReferralButton.Content" xml:space="preserve"><value>Скопировать реферальную ссылку</value></data>
+  <data name="GiftsTitle.Text" xml:space="preserve"><value>Подарки</value></data>
+  <data name="GiftInput.PlaceholderText" xml:space="preserve"><value>Подарочный код</value></data>
+  <data name="ActivateGiftButton.Content" xml:space="preserve"><value>Активировать подарок</value></data>
+  <data name="SupportTitle.Text" xml:space="preserve"><value>Поддержка</value></data>
+  <data name="TicketTitleInput.Header" xml:space="preserve"><value>Тема</value></data>
+  <data name="TicketTitleInput.PlaceholderText" xml:space="preserve"><value>Кратко опишите вопрос</value></data>
+  <data name="TicketMessageInput.Header" xml:space="preserve"><value>Сообщение</value></data>
+  <data name="TicketMessageInput.PlaceholderText" xml:space="preserve"><value>Что случилось?</value></data>
+  <data name="CreateTicketButton.Content" xml:space="preserve"><value>Создать обращение</value></data>
+  <data name="InformationTitle.Text" xml:space="preserve"><value>Информация</value></data>
+  <data name="NewsButton.Content" xml:space="preserve"><value>Новости</value></data>
+  <data name="WebCabinetButton.Content" xml:space="preserve"><value>Веб-кабинет</value></data>
+  <data name="AppearanceSection.Text" xml:space="preserve"><value>Внешний вид</value></data>
+  <data name="ThemeTitle.Text" xml:space="preserve"><value>Тема</value></data>
+  <data name="ThemeSubtitle.Text" xml:space="preserve"><value>Использовать тёмное оформление Paradise VPN</value></data>
+  <data name="BackdropTitle.Text" xml:space="preserve"><value>Фон приложения</value></data>
+  <data name="BackdropSubtitle.Text" xml:space="preserve"><value>Системный материал Windows 11</value></data>
+  <data name="LanguageTitle.Text" xml:space="preserve"><value>Язык</value></data>
+  <data name="LanguageSubtitle.Text" xml:space="preserve"><value>Язык интерфейса приложения</value></data>
+  <data name="LanguageRussian.Content" xml:space="preserve"><value>Русский</value></data>
+  <data name="LanguageEnglish.Content" xml:space="preserve"><value>English</value></data>
+  <data name="GeneralSection.Text" xml:space="preserve"><value>Общие</value></data>
+  <data name="AutoStartTitle.Text" xml:space="preserve"><value>Запускать вместе с Windows</value></data>
+  <data name="AutoStartSubtitle.Text" xml:space="preserve"><value>Paradise VPN будет доступен сразу после входа</value></data>
+  <data name="RefreshOnLaunchTitle.Text" xml:space="preserve"><value>Обновлять при запуске</value></data>
+  <data name="RefreshOnLaunchSubtitle.Text" xml:space="preserve"><value>Получать свежую конфигурацию подписки</value></data>
+  <data name="BackgroundRefreshTitle.Text" xml:space="preserve"><value>Фоновое обновление</value></data>
+  <data name="BackgroundRefreshSubtitle.Text" xml:space="preserve"><value>Период проверки конфигурации</value></data>
+  <data name="RefreshDisabled.Content" xml:space="preserve"><value>Выключено</value></data>
+  <data name="Refresh6Hours.Content" xml:space="preserve"><value>Каждые 6 часов</value></data>
+  <data name="Refresh12Hours.Content" xml:space="preserve"><value>Каждые 12 часов</value></data>
+  <data name="Refresh24Hours.Content" xml:space="preserve"><value>Каждые 24 часа</value></data>
+  <data name="SubscriptionConfigTitle.Text" xml:space="preserve"><value>Конфигурация подписки</value></data>
+  <data name="RefreshNowButton.Content" xml:space="preserve"><value>Обновить сейчас</value></data>
+  <data name="DiagnosticsSection.Text" xml:space="preserve"><value>Диагностика</value></data>
+  <data name="OpenLogButton.Content" xml:space="preserve"><value>Открыть журнал</value></data>
+  <data name="DeviceIdTitle.Text" xml:space="preserve"><value>Идентификатор устройства</value></data>
+  <data name="CopyHwidButton.Content" xml:space="preserve"><value>Копировать HWID</value></data>
+  <data name="AboutSection.Text" xml:space="preserve"><value>О приложении</value></data>
+  <data name="AboutAppTitle.Text" xml:space="preserve"><value>Paradise VPN для Windows</value></data>
+  <data name="AboutCabinetButton.Content" xml:space="preserve"><value>Личный кабинет</value></data>
+  <data name="LogoutButton.Content" xml:space="preserve"><value>Выйти из аккаунта</value></data>
+</root>
+

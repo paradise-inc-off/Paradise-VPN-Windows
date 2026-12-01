@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>ParadiseVPN.Tunnel</RootNamespace>
+    <AssemblyName>ParadiseVPN.Tunnel</AssemblyName>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <SelfContained>true</SelfContained>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\ParadiseVPN.Core\ParadiseVPN.Core.csproj" />
+  </ItemGroup>
+</Project>

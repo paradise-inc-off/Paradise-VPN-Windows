@@ -13,9 +13,6 @@
   <img src="https://img.shields.io/badge/Windows-10%20x64-0078D4?style=for-the-badge&logo=windows11&logoColor=white" alt="Windows 10">
   <img src="https://img.shields.io/badge/Windows-11%20x64-0078D4?style=for-the-badge&logo=windows11&logoColor=white" alt="Windows 11">
   <img src="https://img.shields.io/badge/C%23-WinUI%203-512BD4?style=for-the-badge&logo=dotnet&logoColor=white" alt="C# and WinUI 3">
-  <a href="https://www.virustotal.com/gui/file/15dd6f808bf74e807f148b24a81cfb0b61021c1d7218aaf662a9c18d17626781">
-    <img src="https://img.shields.io/badge/VirusTotal-Проверить-394EFF?style=for-the-badge&logo=virustotal&logoColor=white" alt="VirusTotal">
-  </a>
 </p>
 
 Официальный Windows-клиент **Paradise VPN** с нативным VPN-подключением, современным интерфейсом Windows 11 и управлением аккаунтом прямо из приложения.
@@ -174,3 +171,24 @@ Windows запрашивает права администратора толь�
   <b>Paradise VPN for Windows</b><br>
   Быстро. Удобно. Нативно.
 </p>
+
+## Сборка и лицензия
+
+Для сборки нужны Windows x64, Windows SDK, .NET SDK 10.0.404 или более свежий
+патч этой ветки, Node.js с npm и Go (с возможностью загрузить toolchain 1.27.4).
+Запустите `scripts/Publish.ps1 -SkipObfuscation` для сборки приложения.
+Этот скрипт собирает WebView-интерфейс и пересобирает проверенный Xray.
+
+`scripts/Build-Release.ps1 -SkipObfuscation -CertificateThumbprint <thumbprint>`
+создаёт установщик с Authenticode-подписью. Для этого нужны Inno Setup,
+Windows SDK Signing Tools и доверенный сертификат подписи кода с доступным
+закрытым ключом. Параметр `-Unsigned` предназначен для локальной проверки.
+
+Код клиента и скрипты сборки распространяются по [GPL-3.0-only](LICENSE.txt).
+Условия для брендинга и сторонних компонентов описаны в [COPYRIGHT.md](COPYRIGHT.md)
+и [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+
+При переходе с прежней версии проверьте, остались ли после аварийного
+завершения старые файлы `config-*.json` в `%ProgramData%\ParadiseVPN\runtime`
+или `proxy-*.json` в `%LOCALAPPDATA%\ParadiseVPN\runtime`. Это временные
+VPN-профили. Удалите их вручную после выхода из старого клиента.

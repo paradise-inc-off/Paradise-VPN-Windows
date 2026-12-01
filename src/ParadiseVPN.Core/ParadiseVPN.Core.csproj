@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>ParadiseVPN.Core</RootNamespace>
+    <AssemblyName>ParadiseVPN.Core</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\third_party\xray\runtime-hashes.json" LogicalName="ParadiseVPN.Xray.RuntimeHashes" />
+  </ItemGroup>
+</Project>
+

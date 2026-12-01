@@ -1,0 +1,30 @@
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 18
+VisualStudioVersion = 18.0.0.0
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ParadiseVPN.App", "src\ParadiseVPN.App\ParadiseVPN.App.csproj", "{A981F406-265D-4A48-B5E0-884E74F5578E}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ParadiseVPN.Core", "src\ParadiseVPN.Core\ParadiseVPN.Core.csproj", "{DD311D78-B73E-47FA-A995-AF37D0AAEE6A}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ParadiseVPN.Tunnel", "src\ParadiseVPN.Tunnel\ParadiseVPN.Tunnel.csproj", "{6181882E-6361-461C-ACD8-4A439FFBD561}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|x64 = Debug|x64
+		Release|x64 = Release|x64
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{A981F406-265D-4A48-B5E0-884E74F5578E}.Debug|x64.ActiveCfg = Debug|x64
+		{A981F406-265D-4A48-B5E0-884E74F5578E}.Debug|x64.Build.0 = Debug|x64
+		{A981F406-265D-4A48-B5E0-884E74F5578E}.Release|x64.ActiveCfg = Release|x64
+		{A981F406-265D-4A48-B5E0-884E74F5578E}.Release|x64.Build.0 = Release|x64
+		{DD311D78-B73E-47FA-A995-AF37D0AAEE6A}.Debug|x64.ActiveCfg = Debug|x64
+		{DD311D78-B73E-47FA-A995-AF37D0AAEE6A}.Debug|x64.Build.0 = Debug|x64
+		{DD311D78-B73E-47FA-A995-AF37D0AAEE6A}.Release|x64.ActiveCfg = Release|x64
+		{DD311D78-B73E-47FA-A995-AF37D0AAEE6A}.Release|x64.Build.0 = Release|x64
+		{6181882E-6361-461C-ACD8-4A439FFBD561}.Debug|x64.ActiveCfg = Debug|x64
+		{6181882E-6361-461C-ACD8-4A439FFBD561}.Debug|x64.Build.0 = Debug|x64
+		{6181882E-6361-461C-ACD8-4A439FFBD561}.Release|x64.ActiveCfg = Release|x64
+		{6181882E-6361-461C-ACD8-4A439FFBD561}.Release|x64.Build.0 = Release|x64
+	EndGlobalSection
+EndGlobal
