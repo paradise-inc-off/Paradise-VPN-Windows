@@ -1123,7 +1123,9 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
     {
         await RunBusyAsync(async () =>
         {
-            var result = await _session.RenewSubscriptionAsync(option.PeriodDays, _subscriptionId);
+            var subscription = _subscription ?? throw new InvalidOperationException(
+                L("Обновите данные подписки перед продлением.", "Refresh subscription details before renewing."));
+            var result = await _session.RenewSubscriptionAsync(option.PeriodDays, subscription);
             SetSuccess(result.Message ?? L($"Подписка продлена на {option.PeriodDays} дней.", $"Subscription renewed for {option.PeriodDays} days."));
             await LoadAccountAsync();
         }, clearNotices: false);

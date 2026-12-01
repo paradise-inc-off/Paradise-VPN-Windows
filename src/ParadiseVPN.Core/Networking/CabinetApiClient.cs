@@ -174,10 +174,22 @@ public sealed class CabinetApiClient
         SendAsync<ActionMessage>(HttpMethod.Post, "cabinet/subscription/purchase-tariff",
             JsonBody(("tariff_id", tariffId), ("period_days", days)), true, cancellationToken);
 
-    public Task<RenewalResult> RenewSubscriptionAsync(int periodDays, long? subscriptionId = null, CancellationToken cancellationToken = default) =>
-        SendAsync<RenewalResult>(HttpMethod.Post,
-            WithSubscriptionId("cabinet/subscription/renew", subscriptionId),
-            JsonBody(("period_days", periodDays)), true, cancellationToken);
+    public Task<RenewalResult> RenewSubscriptionAsync(int periodDays, SubscriptionInfo subscription, CancellationToken cancellationToken = default)
+    {
+        if (subscription.Id <= 0 || subscription.EndDate is not { } expectedEndDate)
+            throw new InvalidOperationException("Обновите данные подписки перед продлением.");
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(periodDays);
+        var endMicros = (expectedEndDate.UtcTicks - DateTimeOffset.UnixEpoch.UtcTicks) / 10;
+        var key = FormattableString.Invariant($"paradise:renewal:{subscription.Id}:{periodDays}:{endMicros}");
+        var hash = System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(key));
+        hash[6] = (byte)((hash[6] & 0x0F) | 0x80);
+        hash[8] = (byte)((hash[8] & 0x3F) | 0x80);
+        var operationId = Guid.ParseExact(Convert.ToHexString(hash.AsSpan(0, 16)), "N");
+        return SendAsync<RenewalResult>(HttpMethod.Post,
+            WithSubscriptionId("cabinet/subscription/renew", subscription.Id),
+            JsonBody(("period_days", periodDays), ("operation_id", operationId), ("expected_end_date", expectedEndDate)),
+            true, cancellationToken);
+    }
 
     public Task<ActionMessage> RenameDeviceAsync(string hwid, string? name, long? subscriptionId = null, CancellationToken cancellationToken = default) =>
         SendAsync<ActionMessage>(HttpMethod.Patch,

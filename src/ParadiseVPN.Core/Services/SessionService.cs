@@ -97,8 +97,8 @@ public sealed class SessionService(CabinetApiClient cabinet)
     public Task<DeviceListResponse> RefreshDevicesAsync(CancellationToken cancellationToken = default) =>
         cabinet.GetDevicesAsync(cancellationToken);
 
-    public Task<RenewalResult> RenewSubscriptionAsync(int periodDays, long? subscriptionId, CancellationToken cancellationToken = default) =>
-        cabinet.RenewSubscriptionAsync(periodDays, subscriptionId, cancellationToken);
+    public Task<RenewalResult> RenewSubscriptionAsync(int periodDays, SubscriptionInfo subscription, CancellationToken cancellationToken = default) =>
+        cabinet.RenewSubscriptionAsync(periodDays, subscription, cancellationToken);
 
     public Task<ActionMessage> RenameDeviceAsync(string hwid, string? name, long? subscriptionId, CancellationToken cancellationToken = default) =>
         cabinet.RenameDeviceAsync(hwid, name, subscriptionId, cancellationToken);
