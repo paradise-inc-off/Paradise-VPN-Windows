@@ -110,6 +110,23 @@ static class ProfilePreservationChecks
         var autoProfile = original[1]!.AsObject();
         var builtGermany = JsonNode.Parse(builder.Build(Catalog, germany))!.AsObject();
         var builtAuto = JsonNode.Parse(builder.Build(Catalog, auto))!.AsObject();
+        foreach (var (location, baseline) in new[] { (germany, builtGermany), (auto, builtAuto) })
+        {
+            var filtered = JsonNode.Parse(builder.Build(Catalog, location, DnsProfile.Automatic,
+                ApplicationRoutingMode.DirectBlockList, null, blockAdsAndTrackers: true))!.AsObject();
+            var routing = filtered["routing"]!.AsObject();
+            var rules = routing["rules"]!.AsArray();
+            var block = filtered["outbounds"]!.AsArray().Last()!;
+            check(rules[0]!["domain"]![0]!.GetValue<string>() == "geosite:category-ads-all" &&
+                JsonNode.DeepEquals(rules[0]!["outboundTag"], block["tag"]) &&
+                block["protocol"]!.GetValue<string>() == "blackhole", "Ad rule routes to blackhole");
+            check(JsonNode.DeepEquals(filtered["dns"], baseline["dns"]) &&
+                JsonNode.DeepEquals(routing["balancers"], baseline["routing"]!["balancers"]) &&
+                rules.Skip(1).Zip(baseline["routing"]!["rules"]!.AsArray(), JsonNode.DeepEquals).All(match => match) &&
+                rules.Count == baseline["routing"]!["rules"]!.AsArray().Count + 1,
+                "Ad blocking preserves provider DNS, balancers and rule order");
+        }
+
         check(JsonNode.DeepEquals(builtGermany["dns"], germanyProfile["dns"]), "Germany keeps its dns object, including string and object servers");
         check(JsonNode.DeepEquals(builtAuto["dns"], autoProfile["dns"]), "Auto keeps its own dns object and queryStrategy");
         check(!builtGermany.ToJsonString().Contains("auto-user") && !builtGermany.ToJsonString().Contains("9.9.9.9"), "Building Germany does not take Auto's outbound or DNS");

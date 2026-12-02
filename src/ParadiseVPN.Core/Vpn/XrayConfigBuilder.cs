@@ -73,7 +73,7 @@ public sealed class XrayConfigBuilder
         Build(rawJson, location, dnsProfile, ApplicationRoutingMode.DirectBlockList, directProcesses, subscriptionNodes);
     public string Build(string rawJson, VpnLocation location, DnsProfile dnsProfile, ApplicationRoutingMode applicationRoutingMode, IReadOnlyList<string>? selectedProcesses,
         IReadOnlyList<SubscriptionNode>? subscriptionNodes = null, VpnConnectionMode connectionMode = VpnConnectionMode.Tun, bool domainRoutingEnabled = false,
-        bool domainRoutingWhitelist = false, IReadOnlyList<string>? domainRules = null)
+        bool domainRoutingWhitelist = false, IReadOnlyList<string>? domainRules = null, bool blockAdsAndTrackers = false)
     {
         var original = ResolveProfile(Profiles(rawJson), location);
         if (dnsProfile != DnsProfile.Automatic) throw new InvalidOperationException(L("Для полных профилей выберите автоматический DNS. Замена серверного DNS не поддерживается.", "Complete profiles require automatic DNS; provider overrides are unsupported."));
@@ -86,8 +86,66 @@ public sealed class XrayConfigBuilder
             if (!JsonNode.DeepEquals(property.Value, root[property.Key])) throw new InvalidOperationException(L($"Адаптация изменила защищённое поле {property.Key}. Подключение отменено.", $"Adaptation changed protected field: {property.Key}."));
         if (!JsonNode.DeepEquals(original["outbounds"], root["outbounds"]))
             EnsureOnlyAddedFreedom(original["outbounds"] as JsonArray, root["outbounds"] as JsonArray);
+        if (blockAdsAndTrackers) ApplyAdBlocking(root);
         return root.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
     }
+    private static void ApplyAdBlocking(JsonObject root)
+    {
+        if (root["outbounds"] is not JsonArray { Count: > 0 } outbounds ||
+            root["inbounds"] is not JsonArray { Count: > 0 } inbounds)
+            return;
+
+        var routing = root["routing"] as JsonObject ?? new JsonObject();
+        var rules = routing["rules"] as JsonArray ?? new JsonArray();
+        var balancers = routing["balancers"] as JsonArray ?? new JsonArray();
+        var selectors = balancers.OfType<JsonObject>()
+            .SelectMany(balancer => balancer["selector"] as JsonArray ?? new JsonArray())
+            .Select(Text).OfType<string>().ToArray();
+        var usedTags = outbounds.OfType<JsonObject>().Select(outbound => Text(outbound["tag"]))
+            .Concat(rules.OfType<JsonObject>().Select(rule => Text(rule["outboundTag"])))
+            .Concat(balancers.OfType<JsonObject>().Select(balancer => Text(balancer["fallbackTag"])))
+            .ToHashSet(StringComparer.Ordinal);
+
+        // A new outbound must not match any of the provider's balancer prefixes.
+        var tag = new[] { "paradise-ad-block", "local-ad-block", "_paradise-ad-block" }
+            .FirstOrDefault(candidate => !usedTags.Contains(candidate) &&
+                !selectors.Any(prefix => candidate.StartsWith(prefix, StringComparison.Ordinal)));
+        if (tag is null)
+        {
+            tag = outbounds.OfType<JsonObject>()
+                .Where(outbound => Text(outbound["protocol"]) == "blackhole")
+                .Select(outbound => Text(outbound["tag"]))
+                .FirstOrDefault(value => !string.IsNullOrEmpty(value));
+            if (tag is null) return;
+        }
+        else
+        {
+            outbounds.Add(new JsonObject { ["tag"] = tag, ["protocol"] = "blackhole" });
+        }
+
+        var inboundTags = new JsonArray();
+        foreach (var inbound in inbounds.OfType<JsonObject>())
+        {
+            inboundTags.Add(Text(inbound["tag"]));
+            var sniffing = inbound["sniffing"] as JsonObject ?? new JsonObject();
+            if (sniffing["enabled"] is JsonValue enabled && enabled.TryGetValue<bool>(out var active) && active)
+                continue;
+            sniffing["enabled"] = true;
+            sniffing["metadataOnly"] = false;
+            sniffing["routeOnly"] = true;
+            sniffing["destOverride"] = new JsonArray("http", "tls", "quic");
+            inbound["sniffing"] = sniffing;
+        }
+
+        rules.Insert(0, new JsonObject
+        {
+            ["type"] = "field", ["inboundTag"] = inboundTags,
+            ["domain"] = new JsonArray("geosite:category-ads-all"), ["outboundTag"] = tag
+        });
+        routing["rules"] = rules;
+        root["routing"] = routing;
+    }
+
     private static void AdaptInbounds(JsonObject root, VpnConnectionMode mode)
     {
         var inbounds = root["inbounds"] as JsonArray;

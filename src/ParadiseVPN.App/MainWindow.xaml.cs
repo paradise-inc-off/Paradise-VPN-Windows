@@ -500,6 +500,9 @@ public sealed partial class MainWindow : Window
                 case "routing":
                     _viewModel.IsApplicationRoutingEnabled = Bool(root, "enabled");
                     break;
+                case "blockAdsAndTrackers":
+                    _viewModel.BlockAdsAndTrackers = Bool(root, "enabled");
+                    break;
                 case "domainRouting":
                     _viewModel.IsDomainRoutingEnabled = Bool(root, "enabled");
                     break;

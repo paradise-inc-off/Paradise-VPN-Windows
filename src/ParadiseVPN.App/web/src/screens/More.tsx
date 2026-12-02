@@ -1,5 +1,5 @@
 import { AppsRoundedIcon, ArticleRoundedIcon, AutoAwesomeRoundedIcon, CardGiftcardRoundedIcon, ContentCopyRoundedIcon, ForumRoundedIcon, LanguageRoundedIcon, LockRoundedIcon, LogoutRoundedIcon, ManageAccountsRoundedIcon, PersonRoundedIcon, PrivacyTipRoundedIcon, RocketLaunchRoundedIcon, SettingsRoundedIcon, SpeedRoundedIcon, SupportAgentRoundedIcon, TelegramIcon } from "../icons";
-import { Box, Button, Card, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Stack, Typography } from "@mui/material";
+import { Box, Button, Card, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Stack, Switch, Typography } from "@mui/material";
 import { useState } from "react";
 import { call } from "../bridge";
 import { t } from "../chrome";
@@ -62,6 +62,12 @@ export function MoreScreen({ state, open }: { state: AppState; open: (page: Page
       <SettingsGroup title={t(state, "СОЕДИНЕНИЕ И СЕТЬ", "CONNECTION & NETWORK")}>
         <SettingsRow icon={AppsRoundedIcon} title={t(state, "Приложения через VPN", "Apps using VPN")} subtitle={state.settings.routingSummary} onClick={() => open("app-routing")} />
         <SettingsRow icon={LanguageRoundedIcon} title={t(state, "Сайты через VPN", "Sites using VPN")} subtitle={state.settings.domainsSummary} onClick={() => open("domain-routing")} />
+        <SettingsRow
+          icon={PrivacyTipRoundedIcon}
+          title={t(state, "Блокировать рекламу и трекеры", "Block ads and trackers")}
+          subtitle={t(state, "Применится при следующем подключении", "Applies on the next connection")}
+          trailing={<Switch checked={state.settings.blockAdsAndTrackers} onChange={(_, enabled) => void call("blockAdsAndTrackers", { enabled })} slotProps={{ input: { "aria-label": t(state, "Блокировать рекламу и трекеры", "Block ads and trackers") } }} />}
+        />
         <SettingsRow icon={SettingsRoundedIcon} title={t(state, "Настройки приложения", "App settings")} subtitle={t(state, "Синхронизация, язык и автозапуск", "Sync, language and startup")} onClick={() => open("settings")} />
       </SettingsGroup>
 

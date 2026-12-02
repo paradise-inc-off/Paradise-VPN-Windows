@@ -146,6 +146,7 @@ export interface AppState {
     routingMode: number;
     routingLabel: string;
     routingSummary: string;
+    blockAdsAndTrackers: boolean;
     domainsEnabled: boolean;
     domainsWhitelist: boolean;
     domains: string[];
@@ -258,6 +259,7 @@ export const emptyState: AppState = {
     routingMode: 0,
     routingLabel: "",
     routingSummary: "",
+    blockAdsAndTrackers: false,
     domainsEnabled: false,
     domainsWhitelist: false,
     domains: [],
