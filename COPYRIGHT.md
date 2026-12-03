@@ -9,3 +9,5 @@ This grant covers the client code. Paradise VPN names, logos, app icons,
 and other branding stay subject to their own terms. Third-party code,
 assets, fonts and VPN runtime components retain their respective licenses.
 See [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+
+See [TRADEMARKS.md](TRADEMARKS.md) for permissions to use the Paradise VPN brand.

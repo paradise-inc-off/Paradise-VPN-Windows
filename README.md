@@ -171,3 +171,7 @@ Windows SDK Signing Tools и доверенный сертификат подп�
 завершения старые файлы `config-*.json` в `%ProgramData%\ParadiseVPN\runtime`
 или `proxy-*.json` в `%LOCALAPPDATA%\ParadiseVPN\runtime`. Это временные
 VPN-профили. Удалите их вручную после выхода из старого клиента.
+
+## Trademark Policy
+
+See [TRADEMARKS.md](TRADEMARKS.md) for permitted uses of the Paradise VPN brand, including redistribution and third-party packaging.
