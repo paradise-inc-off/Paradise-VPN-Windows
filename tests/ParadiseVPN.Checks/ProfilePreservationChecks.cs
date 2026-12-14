@@ -110,6 +110,23 @@ static class ProfilePreservationChecks
         var autoProfile = original[1]!.AsObject();
         var builtGermany = JsonNode.Parse(builder.Build(Catalog, germany))!.AsObject();
         var builtAuto = JsonNode.Parse(builder.Build(Catalog, auto))!.AsObject();
+
+        var tlsCatalog = Catalog.Replace("\"tag\": \"proxy\", \"protocol\": \"vless\",",
+            "\"tag\": \"proxy\", \"protocol\": \"vless\", \"streamSettings\": {\"security\":\"tls\"},");
+        var tlsLocation = builder.ParseLocations(tlsCatalog).Single(location => location.Name == germany.Name);
+        var fragment = FragmentationOptions.Create(true, "1-3", "100-200", "10-20");
+        var generated = JsonNode.Parse(builder.Build(tlsCatalog, tlsLocation, DnsProfile.Automatic,
+            ApplicationRoutingMode.DirectBlockList, null, fragmentation: fragment))!;
+        var mask = generated["outbounds"]![0]!["streamSettings"]!["finalmask"]!["tcp"]![0]!;
+        check(mask["type"]!.GetValue<string>() == "fragment" &&
+            mask["settings"]!["packets"]!.GetValue<string>() == "1-3" &&
+            JsonNode.DeepEquals(generated["routing"], builtGermany["routing"]) &&
+            FragmentationOptions.Create(true, "tlshello", "0-200", "10-20") is null,
+            "Fragmentation applies to a compatible outbound with original provider routing");
+
+        check(XrayConfigBuilder.UsesBalancer(builtGermany.ToJsonString()) && !XrayConfigBuilder.UsesBalancer("{}"),
+            "Provider balancers are detected independently of the profile name");
+
         foreach (var (location, baseline) in new[] { (germany, builtGermany), (auto, builtAuto) })
         {
             var filtered = JsonNode.Parse(builder.Build(Catalog, location, DnsProfile.Automatic,

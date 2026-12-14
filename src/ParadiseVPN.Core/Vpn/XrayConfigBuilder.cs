@@ -35,7 +35,7 @@ public sealed class XrayConfigBuilder
         {
             // Provider metadata does not configure Xray. Strip it at the subscription boundary.
             profile.Remove("meta");
-            if (profile["remnawave"] is not null || ContainsTemplate(profile)) throw new InvalidOperationException(L("Шаблон Remnawave не раскрыт. Запросите полные готовые профили XRAY_JSON.", "Unexpanded Remnawave template: request complete XRAY_JSON profiles."));
+            if (ContainsTemplate(profile)) throw new InvalidOperationException(L("Шаблон провайдера не раскрыт. Запросите полные готовые профили XRAY_JSON.", "Unexpanded provider template: request complete XRAY_JSON profiles."));
             if (profile["outbounds"] is not JsonArray outbounds || !outbounds.OfType<JsonObject>().Any(o => ProxyProtocols.Contains(Text(o["protocol"]) ?? "")))
                 throw new InvalidOperationException(L("Нужен полный профиль с прокси-выходом. Подписки только с URI не поддерживаются.", "A complete profile with proxy outbounds is required; URI-only subscriptions are unsupported."));
             XrayConfigPolicy.ValidateProfile(profile);
@@ -73,11 +73,11 @@ public sealed class XrayConfigBuilder
         Build(rawJson, location, dnsProfile, ApplicationRoutingMode.DirectBlockList, directProcesses, subscriptionNodes);
     public string Build(string rawJson, VpnLocation location, DnsProfile dnsProfile, ApplicationRoutingMode applicationRoutingMode, IReadOnlyList<string>? selectedProcesses,
         IReadOnlyList<SubscriptionNode>? subscriptionNodes = null, VpnConnectionMode connectionMode = VpnConnectionMode.Tun, bool domainRoutingEnabled = false,
-        bool domainRoutingWhitelist = false, IReadOnlyList<string>? domainRules = null, bool blockAdsAndTrackers = false)
+        bool domainRoutingWhitelist = false, IReadOnlyList<string>? domainRules = null, bool blockAdsAndTrackers = false, FragmentationOptions? fragmentation = null)
     {
         var original = ResolveProfile(Profiles(rawJson), location);
         if (dnsProfile != DnsProfile.Automatic) throw new InvalidOperationException(L("Для полных профилей выберите автоматический DNS. Замена серверного DNS не поддерживается.", "Complete profiles require automatic DNS; provider overrides are unsupported."));
-        if (IsAutoName(Label(original) ?? location.Name)) ValidateAutoProfile(original);
+        if (ContainsBalancer(original)) ValidateBalancers(original);
         var root = (JsonObject)original.DeepClone();
         if (root["stats"] is null) root["stats"] = new JsonObject();
         AdaptInbounds(root, connectionMode);
@@ -87,6 +87,7 @@ public sealed class XrayConfigBuilder
         if (!JsonNode.DeepEquals(original["outbounds"], root["outbounds"]))
             EnsureOnlyAddedFreedom(original["outbounds"] as JsonArray, root["outbounds"] as JsonArray);
         if (blockAdsAndTrackers) ApplyAdBlocking(root);
+        fragmentation?.Apply(root);
         return root.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
     }
     private static void ApplyAdBlocking(JsonObject root)
@@ -359,7 +360,7 @@ public sealed class XrayConfigBuilder
         return profiles.FirstOrDefault(ContainsBalancer)
             ?? throw new InvalidOperationException(L("В Xray JSON не найден профиль Auto. Проверьте виртуальный хост Auto и Xray JSON template в Paradise Backend.", "No Auto profile was found in the Xray JSON."));
     }
-    private static void ValidateAutoProfile(JsonObject root)
+    private static void ValidateBalancers(JsonObject root)
     {
         if (root["outbounds"] is not JsonArray outbounds) throw new InvalidOperationException(L("Auto-профиль не содержит outbound-серверов.", "The Auto profile has no outbounds."));
         var tags = outbounds.OfType<JsonObject>().Select(outbound => Text(outbound["tag"])).Where(tag => !string.IsNullOrWhiteSpace(tag)).Select(tag => tag!).ToHashSet(StringComparer.Ordinal);
@@ -367,17 +368,11 @@ public sealed class XrayConfigBuilder
         foreach (var balancer in balancers.OfType<JsonObject>())
         {
             var fallback = Text(balancer["fallbackTag"]);
-            if (balancer["selector"] is JsonArray selectors)
-            {
-                foreach (var selector in selectors.Select(Text).Where(prefix => !string.IsNullOrWhiteSpace(prefix)))
-                {
-                    if (tags.Any(tag => tag!.StartsWith(selector!, StringComparison.Ordinal))) continue;
-                    if (fallback is not null && tags.Contains(fallback)) continue;
-                    throw new InvalidOperationException(L($"Auto-профиль получен без injected outbound «{selector}…». Проверьте injectHosts в Paradise Backend.", $"The Auto profile has no injected outbound \"{selector}…\"."));
-                }
-            }
-            if (fallback is not null && !tags.Contains(fallback))
-                throw new InvalidOperationException(L($"В Auto-профиле отсутствует резервный outbound «{fallback}». Проверьте emergency injectHost.", $"The Auto profile is missing fallback outbound \"{fallback}\"."));
+            if (!string.IsNullOrEmpty(fallback) && !tags.Contains(fallback))
+                throw new InvalidOperationException(L($"В профиле отсутствует резервный выход «{fallback}».", $"The profile is missing fallback outbound \"{fallback}\"."));
+            if (!string.IsNullOrEmpty(fallback) || balancer["selector"] is not JsonArray selectors) continue;
+            if (!selectors.Select(Text).OfType<string>().Any(prefix => tags.Any(tag => tag.StartsWith(prefix, StringComparison.Ordinal))))
+                throw new InvalidOperationException(L("Ни один селектор балансировщика не совпадает с выходом профиля.", "No balancer selector matches a profile outbound."));
         }
     }
     private static string DisplayName(JsonObject profile, int index)
@@ -386,6 +381,7 @@ public sealed class XrayConfigBuilder
         return Label(profile) ?? (proxies.Length == 1 ? Text(proxies[0]["tag"]) : null) ?? L($"Профиль {index + 1}", $"Profile {index + 1}");
     }
     private static bool IsAutoName(string? name) => name?.Contains("auto", StringComparison.OrdinalIgnoreCase) == true;
+    public static bool UsesBalancer(string config) => JsonNode.Parse(config) is JsonObject profile && ContainsBalancer(profile);
     private static bool ContainsBalancer(JsonObject profile) => profile["routing"]?["balancers"] is JsonArray { Count: > 0 };
     private static string NormalizeName(string value)
     {

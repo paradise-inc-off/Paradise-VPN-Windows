@@ -13,7 +13,7 @@ namespace ParadiseVPN.Core.Networking;
 public sealed class SubscriptionClient
 {
     // A plain identity, like the Android locations request. A user agent that
-    // contains "Xray" or "Happ" makes Remnawave return only the Auto profile,
+    // contains "Xray" or "Happ" can make the provider return only the Auto profile,
     // which does not list every configured host.
     private static readonly SubscriptionIdentity Base64Identity =
         new($"ParadiseVPN-Windows/{AppOptions.Version}", "Windows");
@@ -27,7 +27,7 @@ public sealed class SubscriptionClient
     [
         // Prefer the real client identity. The remaining identities mirror the
         // working Android client and reuse an existing Happ + Android XRAY_JSON
-        // Response Rule without creating another Remnawave device: x-hwid stays
+        // Response Rule without creating another device record: x-hwid stays
         // identical for every attempt.
         new(AppOptions.UserAgent, "Windows"),
         new("ParadiseVPN/0.8.6 (Android; Xray)", "Android"),
@@ -60,7 +60,7 @@ public sealed class SubscriptionClient
                     return xrayJson;
 
                 lastError = new CabinetApiException(
-                    "Remnawave вернул другой формат подписки вместо XRAY_JSON.");
+                    "Провайдер вернул другой формат подписки вместо XRAY_JSON.");
             }
             catch (OperationCanceledException)
             {
@@ -73,14 +73,14 @@ public sealed class SubscriptionClient
             catch (CabinetApiException exception)
             {
                 // The Android app intentionally retries different identities:
-                // Remnawave Response Rules may return a different status/format
+                // Provider response rules may return a different status/format
                 // depending on User-Agent and x-device-os.
                 lastError = exception;
             }
         }
 
         throw new CabinetApiException(
-            "Remnawave не вернул XRAY_JSON даже в режиме совместимости Android/Happ. " +
+            "Провайдер не вернул XRAY_JSON даже в режиме совместимости Android/Happ. " +
             "Проверьте, что рабочее правило Happ + Android выдаёт XRAY_JSON.",
             lastError?.StatusCode ?? 0);
     }
@@ -120,7 +120,7 @@ public sealed class SubscriptionClient
         else
         {
             // This is the exact Android fallback request used for readable
-            // location names. Remnawave can choose its response by Accept too.
+            // location names. The provider can choose its response by Accept too.
             request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("*/*"));
         }
         request.Headers.TryAddWithoutValidation("x-hwid", _hwidProvider.GetOrCreate());
@@ -147,7 +147,7 @@ public sealed class SubscriptionClient
         if (string.IsNullOrWhiteSpace(payload))
             throw new CabinetApiException("Подписка вернула пустой ответ.", response.StatusCode);
         if (LooksLikeHtml(payload))
-            throw new CabinetApiException("Remnawave вернул HTML вместо конфигурации.", response.StatusCode);
+            throw new CabinetApiException("Провайдер вернул HTML вместо конфигурации.", response.StatusCode);
 
         return payload;
     }
@@ -180,7 +180,7 @@ public sealed class SubscriptionClient
     {
         foreach (var name in new[]
                  {
-                     "x-hwid-error", "x-device-limit-message", "x-remnawave-error"
+                     "x-hwid-error", "x-device-limit-message"
                  })
         {
             if (response.Headers.TryGetValues(name, out var values))
@@ -217,10 +217,6 @@ public sealed class SubscriptionClient
         if (profiles.Length == 0 ||
             profiles.Any(profile => profile["outbounds"] is not JsonArray))
             return false;
-        if (profiles.Any(profile => profile["remnawave"] is not null))
-            throw new CabinetApiException(
-                "Подписка содержит неразвёрнутый шаблон Remnawave. Требуется готовый XRAY_JSON. / " +
-                "Subscription contains an unexpanded Remnawave template; ready XRAY_JSON is required.");
 
         xrayJson = new JsonArray(profiles.Select(profile => profile.DeepClone()).ToArray())
             .ToJsonString();

@@ -500,6 +500,11 @@ public sealed partial class MainWindow : Window
                 case "routing":
                     _viewModel.IsApplicationRoutingEnabled = Bool(root, "enabled");
                     break;
+                case "fragmentation":
+                    _viewModel.Fragmentation = ParadiseVPN.Core.Vpn.FragmentationOptions.Create(
+                        Bool(root, "enabled"), Text(root, "packets"), Text(root, "length"), Text(root, "interval"))
+                        ?? throw new ArgumentException("Invalid fragmentation settings.");
+                    break;
                 case "blockAdsAndTrackers":
                     _viewModel.BlockAdsAndTrackers = Bool(root, "enabled");
                     break;

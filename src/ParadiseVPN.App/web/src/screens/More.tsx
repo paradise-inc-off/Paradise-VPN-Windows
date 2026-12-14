@@ -1,6 +1,7 @@
 import { AppsRoundedIcon, ArticleRoundedIcon, AutoAwesomeRoundedIcon, CardGiftcardRoundedIcon, ContentCopyRoundedIcon, ForumRoundedIcon, LanguageRoundedIcon, LockRoundedIcon, LogoutRoundedIcon, ManageAccountsRoundedIcon, PersonRoundedIcon, PrivacyTipRoundedIcon, RocketLaunchRoundedIcon, SettingsRoundedIcon, SpeedRoundedIcon, SupportAgentRoundedIcon, TelegramIcon } from "../icons";
 import { Box, Button, Card, Chip, Dialog, DialogActions, DialogContent, DialogTitle, Stack, Switch, Typography } from "@mui/material";
 import { useState } from "react";
+import { FragmentationSettings } from "./FragmentationSettings";
 import { call } from "../bridge";
 import { t } from "../chrome";
 import type { AppState, Page } from "../types";
@@ -68,6 +69,7 @@ export function MoreScreen({ state, open }: { state: AppState; open: (page: Page
           subtitle={t(state, "Применится при следующем подключении", "Applies on the next connection")}
           trailing={<Switch checked={state.settings.blockAdsAndTrackers} onChange={(_, enabled) => void call("blockAdsAndTrackers", { enabled })} slotProps={{ input: { "aria-label": t(state, "Блокировать рекламу и трекеры", "Block ads and trackers") } }} />}
         />
+        <FragmentationSettings state={state} />
         <SettingsRow icon={SettingsRoundedIcon} title={t(state, "Настройки приложения", "App settings")} subtitle={t(state, "Синхронизация, язык и автозапуск", "Sync, language and startup")} onClick={() => open("settings")} />
       </SettingsGroup>
 

@@ -147,6 +147,7 @@ export interface AppState {
     routingLabel: string;
     routingSummary: string;
     blockAdsAndTrackers: boolean;
+    fragmentation: { enabled: boolean; packets: string; length: string; interval: string };
     domainsEnabled: boolean;
     domainsWhitelist: boolean;
     domains: string[];
@@ -260,6 +261,7 @@ export const emptyState: AppState = {
     routingLabel: "",
     routingSummary: "",
     blockAdsAndTrackers: false,
+    fragmentation: { enabled: false, packets: "tlshello", length: "100-200", interval: "10-20" },
     domainsEnabled: false,
     domainsWhitelist: false,
     domains: [],

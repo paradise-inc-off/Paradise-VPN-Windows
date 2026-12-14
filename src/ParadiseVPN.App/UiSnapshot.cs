@@ -177,6 +177,13 @@ internal static class UiSnapshot
                     routingLabel = vm.ApplicationRoutingModeLabel,
                     routingSummary = vm.ApplicationRoutingSummary,
                     blockAdsAndTrackers = vm.BlockAdsAndTrackers,
+                    fragmentation = new
+                    {
+                        enabled = vm.Fragmentation.Enabled,
+                        packets = vm.Fragmentation.Packets,
+                        length = vm.Fragmentation.Length,
+                        interval = vm.Fragmentation.Interval
+                    },
                     domainsEnabled = vm.IsDomainRoutingEnabled,
                     domainsWhitelist = vm.IsDomainWhitelist,
                     domains = vm.DomainRules,

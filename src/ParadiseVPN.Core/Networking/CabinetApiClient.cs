@@ -16,7 +16,7 @@ public sealed class CabinetApiClient
     private readonly SemaphoreSlim _refreshLock = new(1, 1);
     private readonly JsonSerializerOptions _json = new(JsonSerializerDefaults.Web)
     {
-        // Bedolaga may serialize large identifiers as JSON strings. Reading
+        // The cabinet API may serialize large identifiers as JSON strings. Reading
         // numeric strings here keeps login/account parsing compatible with the
         // already released Android client and avoids failures at $.user.id.
         NumberHandling = JsonNumberHandling.AllowReadingFromString
@@ -105,7 +105,7 @@ public sealed class CabinetApiClient
             return new TelegramDeepLink(token, uri);
 
         var bot = ReadString(root, "bot_username")?.TrimStart('@');
-        // Bedolaga Bot distinguishes cabinet authentication from referral links
+        // The bot distinguishes cabinet authentication from referral links
         // by the `webauth_` prefix. A raw token is interpreted as a referral code,
         // so existing users receive "referral link cannot be applied" instead of
         // confirming the desktop login.

@@ -42,6 +42,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
     private int _healthFailures;
     private int _healthRestarts;
     private bool _healthRestarting;
+    private bool _usesProviderBalancing;
     private string? _subscriptionUrl;
     private string? _rawXrayJson;
     private long? _subscriptionId;
@@ -125,6 +126,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
     private bool _isApplicationRoutingEnabled;
     private bool _domainRoutingEnabled;
     private bool _blockAdsAndTrackers;
+    private FragmentationOptions _fragmentation = FragmentationOptions.Default;
     private bool _domainRoutingWhitelist;
     private readonly List<string> _domainRules = [];
     private string _applicationSearchText = "";
@@ -155,6 +157,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
             _applicationRoutingMode = ApplicationRoutingMode.DirectBlockList;
         _domainRoutingEnabled = ReadRegistryInt("DomainRoutingEnabled", 0) != 0;
         _blockAdsAndTrackers = ReadRegistryInt("BlockAdsAndTrackers", 0) != 0;
+        _fragmentation = FragmentationOptions.Restore(ReadRegistryString("Fragmentation", ""));
         _domainRoutingWhitelist = ReadRegistryInt("DomainRoutingWhitelist", 0) != 0;
         foreach (var domain in ReadRegistryString("DomainRoutingDomains", "").Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
         {
@@ -298,6 +301,16 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
             WriteRegistryInt("ApplicationRoutingEnabled", value ? 1 : 0);
             OnPropertyChanged(nameof(ApplicationRoutingModeLabel));
             OnPropertyChanged(nameof(ApplicationRoutingSummary));
+        }
+    }
+
+    public FragmentationOptions Fragmentation
+    {
+        get => _fragmentation;
+        set
+        {
+            if (Set(ref _fragmentation, value))
+                WriteRegistryString("Fragmentation", value.Store());
         }
     }
 
@@ -966,7 +979,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
                 IsDomainRoutingEnabled,
                 IsDomainWhitelist,
                 _domainRules,
-                BlockAdsAndTrackers);
+                BlockAdsAndTrackers,
+                Fragmentation);
             await ConnectTransportAsync(config, cancellationToken);
             _healthFailures = 0;
             _healthGraceUntil = DateTimeOffset.UtcNow.AddSeconds(15);
@@ -1074,9 +1088,9 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
             if (DateTimeOffset.UtcNow < _healthGraceUntil) return;
             var running = IsProxyMode ? _proxy.IsRunning : await _tunnel.CheckRunningAsync();
             if (generation != _connectionCts || !IsConnected) return;
-            var reachable = running && await ConnectivityProbe.CheckAsync(IsProxyMode, CancellationToken.None);
+            var healthy = running && (_usesProviderBalancing || await ConnectivityProbe.CheckAsync(IsProxyMode, CancellationToken.None));
             if (generation != _connectionCts || !IsConnected) return;
-            if (running && reachable)
+            if (healthy)
             {
                 _healthFailures = 0;
                 return;
@@ -1609,7 +1623,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
                 IsDomainRoutingEnabled,
                 IsDomainWhitelist,
                 _domainRules,
-                BlockAdsAndTrackers);
+                BlockAdsAndTrackers,
+                Fragmentation);
             await ConnectTransportAsync(config, cancellationToken);
             _healthFailures = 0;
             _healthGraceUntil = DateTimeOffset.UtcNow.AddSeconds(15);
@@ -1636,8 +1651,15 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
     {
         try
         {
+            var usesBalancer = XrayConfigBuilder.UsesBalancer(config);
             if (IsProxyMode) await _proxy.ConnectAsync(config, cancellationToken);
             else await _tunnel.ConnectAsync(config, cancellationToken);
+            _usesProviderBalancing = usesBalancer;
+            if (usesBalancer)
+            {
+                DiagnosticsSummary = L("Ядро запущено. Доступность выходов проверяет Xray.", "Core started. Xray checks outbound availability.");
+                return;
+            }
             var available = await ConnectivityProbe.CheckAsync(IsProxyMode, cancellationToken);
             DiagnosticsSummary = available
                 ? L("HTTPS доступен. Маршрут определяется профилем; IP выхода отдельно не проверен.", "HTTPS is reachable. Profile routing applies; exit IP is not independently verified.")
