@@ -12,7 +12,7 @@ namespace ParadiseVPN.Core.Networking;
 public sealed class CabinetApiClient
 {
     private readonly HttpClient _http;
-    private readonly TokenVault _vault;
+    private readonly ISessionStore _vault;
     private readonly SemaphoreSlim _refreshLock = new(1, 1);
     private readonly JsonSerializerOptions _json = new(JsonSerializerDefaults.Web)
     {
@@ -28,7 +28,9 @@ public sealed class CabinetApiClient
 
     private long SessionGeneration => Interlocked.Read(ref _sessionGeneration);
 
-    public CabinetApiClient(TokenVault vault, HttpClient? httpClient = null)
+    public CabinetApiClient(TokenVault vault, HttpClient? httpClient = null) : this((ISessionStore)vault, httpClient) { }
+
+    internal CabinetApiClient(ISessionStore vault, HttpClient? httpClient = null)
     {
         _vault = vault;
         _session = vault.Load();
@@ -239,21 +241,15 @@ public sealed class CabinetApiClient
 
     public async Task<GiftListResponse> GetGiftsListAsync(CancellationToken cancellationToken = default)
     {
+        var generation = SessionGeneration;
         try
         {
             var items = await SendAsync<IReadOnlyList<UserGiftItem>>(HttpMethod.Get, "cabinet/gift/sent", null, true, cancellationToken);
             return new GiftListResponse { Items = items ?? [], Total = items?.Count ?? 0 };
         }
-        catch
+        catch (CabinetApiException exception) when (exception.StatusCode == HttpStatusCode.NotFound && generation == SessionGeneration)
         {
-            try
-            {
-                return await SendAsync<GiftListResponse>(HttpMethod.Get, "cabinet/gift/my", null, true, cancellationToken);
-            }
-            catch
-            {
-                return new GiftListResponse { Items = [], Total = 0 };
-            }
+            return await SendAsync<GiftListResponse>(HttpMethod.Get, "cabinet/gift/my", null, true, cancellationToken);
         }
     }
 
@@ -362,13 +358,14 @@ public sealed class CabinetApiClient
         CancellationToken cancellationToken)
     {
         var generation = SessionGeneration;
-        var token = authorized ? AccessToken(generation) : null;
-        using var response = await SendOnceAsync(method, path, body, token, cancellationToken);
+        var original = authorized ? CurrentSession(generation) : null;
+        using var response = await SendOnceAsync(method, path, body, original?.AccessToken, cancellationToken);
         JsonDocument document;
-        if (response.StatusCode == HttpStatusCode.Unauthorized && authorized)
+        if (response.StatusCode == HttpStatusCode.Unauthorized && original is not null)
         {
-            await RefreshAsync(generation, token, cancellationToken);
-            using var retry = await SendOnceAsync(method, path, body, AccessToken(generation), cancellationToken);
+            await RefreshAsync(generation, original, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            using var retry = await SendOnceAsync(method, path, body, CurrentSession(generation).AccessToken, cancellationToken);
             document = await ReadResponseAsync(retry, cancellationToken);
         }
         else
@@ -378,17 +375,17 @@ public sealed class CabinetApiClient
         if (authorized && generation != SessionGeneration)
         {
             document.Dispose();
-            throw SessionExpired();
+            throw new OperationCanceledException("The response belongs to a closed session.");
         }
         return document;
     }
 
-    private string AccessToken(long generation)
+    private StoredSession CurrentSession(long generation)
     {
         lock (_sessionGate)
         {
             EnsureSessionGeneration(generation);
-            return _session?.AccessToken ?? throw SessionExpired();
+            return _session ?? throw SessionExpired();
         }
     }
 
@@ -403,53 +400,76 @@ public sealed class CabinetApiClient
         return await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken);
     }
 
-    private async Task RefreshAsync(long generation, string? tokenAtStart, CancellationToken cancellationToken)
+    private async Task RefreshAsync(long generation, StoredSession original, CancellationToken cancellationToken)
     {
         await _refreshLock.WaitAsync(cancellationToken);
         try
         {
-            StoredSession session;
-            lock (_sessionGate)
+            var session = CurrentSession(generation);
+            if (!ReferenceEquals(session, original)) return;
+
+            // Once sent, the server can rotate the refresh token. Persist its response
+            // even if the operation that requested a refresh has been canceled.
+            cancellationToken.ThrowIfCancellationRequested();
+            using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            using var response = await SendOnceAsync(HttpMethod.Post, "cabinet/auth/refresh",
+                new RefreshRequest(session.RefreshToken), session.RefreshToken, deadline.Token);
+            var payload = await BoundedHttp.ReadAsync(response.Content, 2 * 1024 * 1024, deadline.Token);
+            EnsureSessionGeneration(generation);
+            if (!response.IsSuccessStatusCode)
             {
-                EnsureSessionGeneration(generation);
-                session = _session ?? throw SessionExpired();
-                if (session.AccessToken != tokenAtStart) return;
-            }
-            try
-            {
-                using var response = await SendOnceAsync(HttpMethod.Post, "cabinet/auth/refresh",
-                    new RefreshRequest(session.RefreshToken), null, cancellationToken);
-                var auth = await DeserializeResponseAsync<AuthResponse>(response, cancellationToken);
-                SetSession(auth, generation, newLogin: false);
-            }
-            catch (CabinetApiException exception) when (exception.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
-            {
-                lock (_sessionGate)
+                if (IsRefreshTokenRejected(response.StatusCode, payload))
                 {
-                    EnsureSessionGeneration(generation);
-                    var stored = _vault.Load();
-                    if (stored is not null && !string.IsNullOrWhiteSpace(stored.AccessToken) &&
-                        !string.Equals(stored.RefreshToken, session.RefreshToken, StringComparison.Ordinal))
+                    lock (_sessionGate)
                     {
-                        _session = stored;
-                        return;
+                        EnsureSessionGeneration(generation);
+                        var stored = _vault.Load();
+                        if (stored is not null && !string.IsNullOrWhiteSpace(stored.AccessToken) &&
+                            !string.Equals(stored.RefreshToken, session.RefreshToken, StringComparison.Ordinal))
+                        {
+                            _session = stored;
+                            return;
+                        }
+                        Interlocked.Increment(ref _sessionGeneration);
+                        _session = null;
+                        _telegramLogin = null;
+                        _vault.Clear();
                     }
-                    Interlocked.Increment(ref _sessionGeneration);
-                    _session = null;
-                    _telegramLogin = null;
-                    _vault.Clear();
+                    throw SessionExpired();
                 }
-                throw;
+
+                throw new CabinetApiException($"Не удалось обновить сессию (HTTP {(int)response.StatusCode}).", response.StatusCode);
             }
+
+            using var document = JsonDocument.Parse(payload);
+            var auth = Unwrap(document.RootElement).Deserialize<AuthResponse>(_json)
+                ?? throw new CabinetApiException("Сервер вернул пустой ответ.");
+            if (string.IsNullOrWhiteSpace(auth.RefreshToken))
+                auth = auth with { RefreshToken = session.RefreshToken };
+            SetSession(auth, generation, newLogin: false);
         }
         finally { _refreshLock.Release(); }
     }
 
-    private async Task<T> DeserializeResponseAsync<T>(HttpResponseMessage response, CancellationToken cancellationToken)
+    private static bool IsRefreshTokenRejected(HttpStatusCode status, string payload)
     {
-        using var document = await ReadResponseAsync(response, cancellationToken);
-        return Unwrap(document.RootElement).Deserialize<T>(_json)
-            ?? throw new CabinetApiException("Сервер вернул пустой ответ.");
+        if (status is not (HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden or HttpStatusCode.BadRequest))
+            return false;
+        try
+        {
+            using var document = JsonDocument.Parse(payload);
+            var root = Unwrap(document.RootElement);
+            var detail = root.ValueKind == JsonValueKind.Object && root.TryGetProperty("detail", out var value) ? value : root;
+            var code = (ReadString(detail, "code") ?? ReadString(root, "code") ?? ReadString(root, "error"))?.ToLowerInvariant();
+            if (code is "invalid_grant" or "invalid_token" or "invalid_refresh_token" or "refresh_token_expired" or "refresh_token_revoked")
+                return true;
+            if (status == HttpStatusCode.BadRequest) return false;
+            var message = (ReadString(detail, "message") ?? ReadString(detail, "detail") ?? TryReadError(payload) ?? "").ToLowerInvariant();
+            return (message.Contains("token") || message.Contains("токен")) &&
+                new[] { "invalid", "expired", "revoked", "not found", "blacklisted", "истек", "истёк", "недейств", "отозва" }
+                    .Any(word => message.Contains(word, StringComparison.Ordinal));
+        }
+        catch (JsonException) { return false; }
     }
 
     private static async Task<JsonDocument> ReadResponseAsync(HttpResponseMessage response, CancellationToken cancellationToken)
@@ -511,11 +531,10 @@ public sealed class CabinetApiClient
 
     private void EnsureSessionGeneration(long generation)
     {
-        if (generation != SessionGeneration) throw SessionExpired();
+        if (generation != SessionGeneration) throw new OperationCanceledException("The request belongs to a closed session.");
     }
 
-    private static CabinetApiException SessionExpired() =>
-        new("Сессия завершена. Войдите снова.", HttpStatusCode.Unauthorized);
+    private static SessionExpiredException SessionExpired() => new();
 
     private void SetSession(AuthResponse auth, long generation, bool newLogin = true)
     {
@@ -525,13 +544,14 @@ public sealed class CabinetApiClient
         {
             EnsureSessionGeneration(generation);
             var session = new StoredSession(auth.AccessToken, auth.RefreshToken);
-            _vault.Save(session);
-            _session = session;
             if (newLogin)
             {
                 Interlocked.Increment(ref _sessionGeneration);
                 _telegramLogin = null;
             }
+            // Keep the new token in memory even if Credential Locker cannot write it.
+            _session = session;
+            _vault.Save(session);
         }
     }
 }

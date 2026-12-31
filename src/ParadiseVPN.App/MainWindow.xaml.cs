@@ -438,7 +438,7 @@ public sealed partial class MainWindow : Window
                     await _viewModel.ActivatePromoAsync(Text(root, "code"));
                     break;
                 case "giftTab":
-                    _viewModel.SetGiftTab(Text(root, "tab"));
+                    await _viewModel.SetGiftTabAsync(Text(root, "tab"));
                     break;
                 case "giftPeriod":
                     _viewModel.SelectedGiftPeriodDays = Int(root, "days");
@@ -529,9 +529,13 @@ public sealed partial class MainWindow : Window
                     _viewModel.RefreshRunningApplications();
                     break;
                 case "appSelected":
-                    var app = _viewModel.RunningApplications.FirstOrDefault(item => item.ProcessName == Text(root, "name"));
+                    var app = _viewModel.RunningApplications.FirstOrDefault(item =>
+                        item.ExecutablePath.Equals(Text(root, "path"), StringComparison.OrdinalIgnoreCase));
                     if (app is not null)
                         app.IsSelected = Bool(root, "selected");
+                    break;
+                case "applyRouting":
+                    await _viewModel.ApplyRoutingAsync();
                     break;
                 case "diagnostics":
                     await _viewModel.RunDiagnosticsAsync();

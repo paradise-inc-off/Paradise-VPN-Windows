@@ -4,44 +4,63 @@ using Windows.Security.Credentials;
 
 namespace ParadiseVPN.Core.Security;
 
-public sealed class TokenVault
+internal interface ISessionStore
+{
+    StoredSession? Load();
+    void Save(StoredSession session);
+    void Clear();
+}
+
+public sealed class TokenVault : ISessionStore
 {
     private const string Resource = "ParadiseVPN.Session";
-    private const string Username = "current";
+    private const string LegacyUsername = "current";
+    private const string EntryPrefix = "session-";
     private readonly PasswordVault _vault = new();
 
     public StoredSession? Load()
     {
-        try
+        foreach (var credential in Entries().OrderByDescending(entry => entry.UserName.StartsWith(EntryPrefix, StringComparison.Ordinal))
+            .ThenByDescending(entry => entry.UserName, StringComparer.Ordinal))
         {
-            var credential = _vault.Retrieve(Resource, Username);
-            credential.RetrievePassword();
-            return JsonSerializer.Deserialize<StoredSession>(credential.Password);
+            try
+            {
+                credential.RetrievePassword();
+                var session = JsonSerializer.Deserialize<StoredSession>(credential.Password);
+                if (session is not null && !string.IsNullOrWhiteSpace(session.AccessToken) &&
+                    !string.IsNullOrWhiteSpace(session.RefreshToken)) return session;
+            }
+            catch { }
         }
-        catch
-        {
-            return null;
-        }
+        return null;
     }
 
     public void Save(StoredSession session)
     {
-        Clear();
-        var json = JsonSerializer.Serialize(session);
-        _vault.Add(new PasswordCredential(Resource, Username, json));
+        var previous = Entries();
+        var username = $"{EntryPrefix}{DateTimeOffset.UtcNow.UtcTicks:D19}-{Guid.NewGuid():N}";
+        _vault.Add(new PasswordCredential(Resource, username, JsonSerializer.Serialize(session)));
+        foreach (var credential in previous) Remove(credential);
     }
 
     public void Clear()
     {
+        foreach (var credential in Entries()) Remove(credential);
+    }
+
+    private PasswordCredential[] Entries()
+    {
         try
         {
-            foreach (var credential in _vault.FindAllByResource(Resource))
-                _vault.Remove(credential);
+            return _vault.FindAllByResource(Resource).Where(entry => entry.UserName == LegacyUsername ||
+                entry.UserName.StartsWith(EntryPrefix, StringComparison.Ordinal)).ToArray();
         }
-        catch
-        {
-            // The vault throws when no matching credentials exist.
-        }
+        catch { return []; }
+    }
+
+    private void Remove(PasswordCredential credential)
+    {
+        try { _vault.Remove(credential); }
+        catch { }
     }
 }
-

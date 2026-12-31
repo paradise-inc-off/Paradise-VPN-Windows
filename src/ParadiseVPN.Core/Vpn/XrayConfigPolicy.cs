@@ -46,7 +46,7 @@ public static class XrayConfigPolicy
     {
         var config = JsonNode.Parse(json) as JsonObject ?? throw new InvalidOperationException("Invalid Xray configuration.");
         ValidateProfile(config);
-        if (config["inbounds"] is not JsonArray { Count: 1 } inbounds ||
+        if (config["inbounds"] is not JsonArray { Count: 1 or 2 } inbounds ||
             inbounds[0] is not JsonObject inbound || ReadString(inbound["protocol"]) != "tun" ||
             inbound.Any(field => field.Key is not ("tag" or "port" or "protocol" or "settings" or "sniffing")) ||
             inbound["settings"] is not JsonObject settings ||
@@ -56,6 +56,26 @@ public static class XrayConfigPolicy
             !JsonNode.DeepEquals(settings["autoSystemRoutingTable"], new JsonArray("0.0.0.0/0")) ||
             !JsonNode.DeepEquals(settings["autoSystemWfpBlockLeak"], new JsonArray("dns", "misconfigtun")))
             throw new InvalidOperationException("Invalid privileged TUN configuration.");
+
+        if (inbounds.Count == 2 && !IsLoopbackProbe(inbounds[1], ReadString(inbound["tag"])))
+            throw new InvalidOperationException("Invalid tunnel health check entry point.");
+    }
+
+    private static bool IsLoopbackProbe(JsonNode? node, string? tunTag)
+    {
+        if (node is not JsonObject probe ||
+            probe.Any(field => field.Key is not ("tag" or "protocol" or "listen" or "port" or "settings")) ||
+            ReadString(probe["protocol"]) != "http" || ReadString(probe["listen"]) != "127.0.0.1" ||
+            probe["port"] is not JsonValue portValue || !portValue.TryGetValue<int>(out var port) || port is < 1024 or > 65535 ||
+            ReadString(probe["tag"]) is not { } tag || tag == tunTag || !tag.StartsWith(ConnectivityProbe.TagPrefix, StringComparison.Ordinal) ||
+            !Guid.TryParseExact(tag[ConnectivityProbe.TagPrefix.Length..], "N", out _) ||
+            probe["settings"] is not JsonObject { Count: 2 } settings ||
+            !JsonNode.DeepEquals(settings["allowTransparent"], JsonValue.Create(false)) ||
+            settings["users"] is not JsonArray { Count: 1 } users || users[0] is not JsonObject { Count: 2 } account ||
+            ReadString(account["user"]) != ConnectivityProbe.User ||
+            ReadString(account["pass"]) is not { Length: 64 } password)
+            return false;
+        return password.All(Uri.IsHexDigit);
     }
 
     private static string? ReadString(JsonNode? node) =>

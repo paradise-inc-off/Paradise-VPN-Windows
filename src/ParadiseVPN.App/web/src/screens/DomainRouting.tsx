@@ -60,8 +60,9 @@ export function DomainRoutingScreen({ state, onBack }: { state: AppState; onBack
         </ToggleButtonGroup>
         <Typography variant="body2" color="text.secondary">
           {whitelist
-            ? t(state, "Через VPN идут только указанные домены и их поддомены. Например, google.com покрывает mail.google.com. Остальной трафик идёт напрямую.", "Only the listed domains and their subdomains go through the VPN. For example, google.com covers mail.google.com. Everything else goes directly.")
-            : t(state, "Указанные домены и их поддомены идут напрямую. Весь остальной трафик идёт через VPN.", "The listed domains and their subdomains go directly. Everything else goes through the VPN.")}
+            ? t(state, "Распознанные сайты из списка и их поддомены идут через VPN. Для остальных действуют правила приложений, затем прямое подключение.", "Recognized sites on the list and their subdomains use VPN. Other traffic follows app rules, then connects directly.")
+            : t(state, "Распознанные сайты из списка и их поддомены обходят VPN. Остальные соединения следуют правилам приложений и профиля.", "Recognized sites on the list and their subdomains bypass VPN. Other connections follow app and profile rules.")}
+          {" "}{t(state, "Пустой список не меняет маршруты. Правила DNS и блокировки профиля сохраняются.", "An empty list does not change routes. Profile DNS and blocking rules stay in effect.")}
         </Typography>
         <Stack direction={{ xs: "column", md: "row" }} spacing={1.5} sx={{ mt: 2, alignItems: "center" }}>
           <TextField
@@ -103,9 +104,15 @@ export function DomainRoutingScreen({ state, onBack }: { state: AppState; onBack
             </Typography>
           )}
         </Stack>
-        <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }}>
-          {t(state, "Изменения применятся при следующем подключении к VPN.", "Changes apply on the next VPN connection.")}
-        </Typography>
+        {state.connection.connected ? (
+          <Button sx={{ mt: 1.5 }} disabled={state.busy || state.connection.transitioning} onClick={() => void call("applyRouting")}>
+            {t(state, "Применить и переподключить", "Apply and reconnect")}
+          </Button>
+        ) : (
+          <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }}>
+            {t(state, "Изменения применятся при следующем подключении к VPN.", "Changes apply on the next VPN connection.")}
+          </Typography>
+        )}
       </Card>
     </Stack>
   );

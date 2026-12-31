@@ -17,6 +17,7 @@ import {
   Devices,
   DotsThree,
   DownloadSimple,
+  WarningCircle,
   FolderOpen,
   Gauge,
   Gear,
@@ -42,6 +43,7 @@ import {
   SignOut,
   Sparkle,
   Square,
+  SquareSplitHorizontal,
   Star,
   TelegramLogo,
   Trash,
@@ -102,9 +104,11 @@ export const DarkModeRoundedIcon = icon(Moon);
 export const ColorLensRoundedIcon = icon(Palette);
 export const DeleteOutlineRoundedIcon = icon(Trash);
 export const DevicesRoundedIcon = icon(Devices);
+export const ErrorOutlineRoundedIcon = icon(WarningCircle);
 export const ExpandMoreRoundedIcon = icon(CaretDown);
 export const FolderOpenRoundedIcon = icon(FolderOpen);
 export const ForumRoundedIcon = icon(ChatCircle);
+export const FragmentationIcon = icon(SquareSplitHorizontal);
 export const HomeRoundedIcon = icon(House);
 export const HorizontalRuleRoundedIcon = icon(Minus);
 export const LanguageRoundedIcon = icon(Globe);

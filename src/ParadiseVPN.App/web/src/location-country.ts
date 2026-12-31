@@ -30,8 +30,8 @@ function flagFromCode(code: string | undefined): string | undefined {
   return code ? flagsByCode.get(code === "UK" ? "GB" : code) : undefined;
 }
 
-export function resolveLocationFlag(name: string, flag: string, flagHint = name): string | undefined {
-  const label = flagHint.replace(/\[[^\]]*\]/g, " ").trim();
+export function resolveLocationFlag(name: string, flag: string, flagHint?: string | null): string | undefined {
+  const label = (flagHint ?? name).replace(/\[[^\]]*\]/g, " ").trim();
   const explicitFlag = flagFromCode(flagFromEmoji(label)) ?? flagFromCode(flagFromEmoji(flag));
   if (explicitFlag) return explicitFlag;
 

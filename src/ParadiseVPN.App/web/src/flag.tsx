@@ -4,7 +4,7 @@ import { useMemo, useState } from "react";
 import { resolveLocationFlag } from "./location-country";
 
 export function LocationMark({ location }: {
-  location: { automatic: boolean; name: string; flag: string; flagHint?: string };
+  location: { automatic: boolean; name: string; flag: string; flagHint?: string | null };
 }) {
   const { automatic, name, flag, flagHint } = location;
   const [failedSrc, setFailedSrc] = useState<string>();

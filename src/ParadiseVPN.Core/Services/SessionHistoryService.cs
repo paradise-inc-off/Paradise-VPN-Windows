@@ -20,7 +20,10 @@ public sealed record SessionHistoryEntry(
 public sealed class SessionHistoryService
 {
     private const int MaxEntries = 90;
-    private readonly string _path = Path.Combine(AppOptions.DataDirectory, "session-history.json");
+    private readonly string _path;
+
+    public SessionHistoryService(long accountId) =>
+        _path = Path.Combine(AppOptions.DataDirectory, $"session-history-{accountId}.json");
     private readonly JsonSerializerOptions _json = new() { WriteIndented = true };
 
     public IReadOnlyList<SessionHistoryEntry> Load()

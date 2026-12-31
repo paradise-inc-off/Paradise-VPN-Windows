@@ -30,6 +30,13 @@ public static class SystemProxySettings
         Notify();
     }
 
+    public static bool IsActive(string endpoint)
+    {
+        using var settings = Registry.CurrentUser.OpenSubKey(SettingsKey);
+        return settings?.GetValue("ProxyEnable") is 1 &&
+            string.Equals(settings.GetValue("ProxyServer") as string, endpoint, StringComparison.OrdinalIgnoreCase);
+    }
+
     public static void Restore()
     {
         using var backup = Registry.CurrentUser.OpenSubKey(BackupKey, writable: true);

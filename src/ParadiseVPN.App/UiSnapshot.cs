@@ -50,7 +50,7 @@ internal static class UiSnapshot
                     id = selectedId,
                     name = vm.SelectedLocationName,
                     subtitle = vm.SelectedLocationSubtitle,
-                    automatic = vm.SelectedLocation?.IsAutomatic != false,
+                    automatic = vm.SelectedLocation?.IsAutomatic == true,
                     flag = vm.SelectedLocationFlag,
                     flagSrc = WebFlag(vm.SelectedLocationFlagAsset),
                     flagHint = vm.SelectedLocation?.Name,
@@ -163,7 +163,7 @@ internal static class UiSnapshot
                     balanceLabel = vm.BalanceFromPayText,
                     enoughBalance = vm.BalanceKopeks >= (long)Math.Round(vm.SelectedGiftPriceRubles * 100m),
                     periods = vm.GiftPeriodOptions.Select(item => new { days = item.PeriodDays, label = item.PeriodLabel, price = item.PriceFormatted }),
-                    mine = vm.MyGifts.Select(item => new { code = item.Code, description = item.Description, status = item.StatusLabel })
+                    mine = vm.MyGifts.Where(_ => vm.IsAuthenticated).Select(item => new { code = item.Code, description = item.Description, status = item.StatusLabel })
                 },
                 settings = new
                 {
@@ -188,7 +188,8 @@ internal static class UiSnapshot
                     domainsWhitelist = vm.IsDomainWhitelist,
                     domains = vm.DomainRules,
                     domainsSummary = vm.DomainRoutingSummary,
-                    apps = vm.FilteredRunningApplications.Select(item => new { name = item.ProcessName, path = item.Description, selected = item.IsSelected }),
+                    appsSelectedCount = vm.RunningApplications.Count(item => item.IsSelected),
+                    apps = vm.FilteredRunningApplications.Select(item => new { name = item.DisplayName, path = item.ExecutablePath, selected = item.IsSelected }),
                     hwid = vm.Hwid,
                     version = vm.VersionText,
                     runtime = vm.RuntimeStatus,

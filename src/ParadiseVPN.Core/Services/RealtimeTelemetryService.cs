@@ -130,6 +130,11 @@ public sealed class RealtimeTelemetryService
         _sessionInitialSentBytes = null;
     }
 
+    public static bool IsTunnelAdapterReady() =>
+        FindTunnelAdapter()?.GetIPProperties().UnicastAddresses.Any(address =>
+            address.Address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork &&
+            !System.Net.IPAddress.IsLoopback(address.Address)) == true;
+
     private static NetworkInterface? FindTunnelAdapter() =>
         NetworkInterface.GetAllNetworkInterfaces()
             .Where(adapter => adapter.OperationalStatus == OperationalStatus.Up)

@@ -11,13 +11,18 @@ using ParadiseVPN.Core.Models;
 
 namespace ParadiseVPN.Core.Vpn;
 
-public sealed class XrayConfigBuilder
+public sealed partial class XrayConfigBuilder
 {
     private static readonly HashSet<string> ProxyProtocols = new(StringComparer.OrdinalIgnoreCase)
     { "vless", "vmess", "trojan", "shadowsocks", "hysteria", "hysteria2", "wireguard", "socks", "http" };
+    private static readonly string[] ProfileMetadata = ["configId", "id"];
     private static readonly Regex CountryPattern = new(@"(?:^|[\s_|-])(?<code>DE|NL|FI|SE|FR|GB|UK|US|PL|RU|CH|AT|CZ|BG|NO|EE|LV|LT)(?:$|[\s_|-])", RegexOptions.IgnoreCase | RegexOptions.Compiled);
     private static string? Text(JsonNode? node) => node is JsonValue value && value.TryGetValue<string>(out var text) ? text : null;
-    private static string Identity(JsonObject profile) => "profile-" + Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(profile.ToJsonString()))).ToLowerInvariant();
+    private static string Digest(string value) =>
+        Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(value))).ToLowerInvariant();
+
+    // Keep the old exact hash only for deduplication and migration of saved selections.
+    private static string LegacyId(JsonObject profile) => "profile-" + Digest(profile.ToJsonString());
     private static string? Label(JsonObject profile) => new[] { "remarks", "remark", "name", "ps" }.Select(key => Text(profile[key])).FirstOrDefault(value => !string.IsNullOrWhiteSpace(value));
     private static bool ContainsTemplate(JsonNode? node) => node switch
     {
@@ -38,55 +43,104 @@ public sealed class XrayConfigBuilder
             if (ContainsTemplate(profile)) throw new InvalidOperationException(L("Шаблон провайдера не раскрыт. Запросите полные готовые профили XRAY_JSON.", "Unexpanded provider template: request complete XRAY_JSON profiles."));
             if (profile["outbounds"] is not JsonArray outbounds || !outbounds.OfType<JsonObject>().Any(o => ProxyProtocols.Contains(Text(o["protocol"]) ?? "")))
                 throw new InvalidOperationException(L("Нужен полный профиль с прокси-выходом. Подписки только с URI не поддерживаются.", "A complete profile with proxy outbounds is required; URI-only subscriptions are unsupported."));
-            XrayConfigPolicy.ValidateProfile(profile);
+            var validated = (JsonObject)profile.DeepClone();
+            foreach (var key in ProfileMetadata) validated.Remove(key);
+            XrayConfigPolicy.ValidateProfile(validated);
             var tags = outbounds.OfType<JsonObject>().Select(o => Text(o["tag"])).Where(t => !string.IsNullOrEmpty(t)).ToArray();
             if (tags.Distinct(StringComparer.Ordinal).Count() != tags.Length) throw new InvalidOperationException(L("Повторяющиеся outbounds[].tag. Запросите профиль с уникальными тегами выходов.", "Duplicate outbounds[].tag values."));
         }
-        return profiles.GroupBy(Identity, StringComparer.Ordinal).Select(group => group.First()).ToArray();
+        return profiles.GroupBy(LegacyId, StringComparer.Ordinal).Select(group => group.First()).ToArray();
     }
     public IReadOnlyList<VpnLocation> ParseLocations(string rawJson, IReadOnlyList<SubscriptionNode>? subscriptionNodes = null, IReadOnlyList<ServerInfo>? cabinetServers = null)
     {
-        var profiles = Profiles(rawJson);
-        var names = profiles.Select((profile, index) => DisplayName(profile, index)).ToArray();
-        var namedAuto = names.Select((name, index) => (name, index)).Where(item => IsAutoName(item.name)).Select(item => item.index).ToArray();
-        int? balancerFallback = null;
-        if (namedAuto.Length == 0)
+        return DescribeProfiles(Profiles(rawJson));
+    }
+
+    private static string StableKey(JsonObject profile)
+    {
+        foreach (var key in new[] { "configId", "id" })
+            if (profile[key] is JsonValue value && !string.IsNullOrWhiteSpace(value.ToString()))
+                return "config-" + Digest(value.ToString());
+
+        var endpoints = new List<string>();
+        foreach (var outbound in profile["outbounds"]!.AsArray().OfType<JsonObject>())
         {
-            for (var index = 0; index < profiles.Count; index++)
-            {
-                if (!ContainsBalancer(profiles[index])) continue;
-                balancerFallback = index;
-                break;
-            }
+            var protocol = Text(outbound["protocol"]);
+            if (!ProxyProtocols.Contains(protocol ?? "") || outbound["settings"] is not JsonObject settings) continue;
+            var servers = settings["vnext"] as JsonArray ?? settings["servers"] as JsonArray;
+            IEnumerable<JsonObject> entries = servers is null ? [settings] : servers.OfType<JsonObject>();
+            foreach (var entry in entries)
+                if (Text(entry["address"]) is string address)
+                    endpoints.Add($"{protocol}|{address.Trim().ToLowerInvariant()}|{ReadPort(entry["port"])}");
         }
+        if (endpoints.Count != 0) return "endpoint-" + Digest(JsonSerializer.Serialize(endpoints.Order(StringComparer.Ordinal)));
+        return "outbounds-" + Digest(profile["outbounds"]!.ToJsonString());
+    }
+
+    private static VpnLocation[] DescribeProfiles(IReadOnlyList<JsonObject> profiles)
+    {
+        var names = profiles.Select(DisplayName).ToArray();
+        var automatic = names.Select(IsAutoName).ToArray();
+        var singleNamedAuto = automatic.Count(value => value) == 1;
+        if (!automatic.Any(a => a))
+        {
+            var candidates = Enumerable.Range(0, profiles.Count).Where(i => ContainsBalancer(profiles[i])).ToArray();
+            if (candidates.Length == 1) automatic[candidates[0]] = true;
+        }
+        var ids = profiles.Select((p, i) => singleNamedAuto && automatic[i] ? "auto" : StableKey(p)).ToArray();
+        // Ambiguous endpoints must never silently resolve to the first matching name.
+        var duplicates = ids.GroupBy(id => id).Where(g => g.Count() > 1).Select(g => g.Key).ToHashSet();
         return profiles.Select((profile, index) =>
         {
-            var proxies = ((JsonArray)profile["outbounds"]!).OfType<JsonObject>().Where(o => ProxyProtocols.Contains(Text(o["protocol"]) ?? "")).ToArray();
+            var proxies = profile["outbounds"]!.AsArray().OfType<JsonObject>()
+                .Where(o => ProxyProtocols.Contains(Text(o["protocol"]) ?? "")).ToArray();
             var endpoint = proxies.Length == 1 ? ReadEndpointInfo(proxies[0]) : (Address: (string?)null, Port: (int?)null);
             var name = names[index];
-            var auto = namedAuto.Contains(index) || balancerFallback == index;
-            return new VpnLocation(Identity(profile), name, auto ? "AUTO" : InferCountryCode(name, endpoint.Address ?? ""), endpoint.Address ?? L("Полный профиль сервера", "Complete server profile"), auto,
-                proxies.Length == 1 ? Text(proxies[0]["protocol"])!.ToUpperInvariant() : "XRAY", endpoint.Address, endpoint.Port);
+            var auto = automatic[index];
+            var legacy = LegacyId(profile);
+            return new VpnLocation(duplicates.Contains(ids[index]) ? legacy : ids[index], name,
+                auto ? "AUTO" : InferCountryCode(name, endpoint.Address ?? ""),
+                endpoint.Address ?? L("Полный профиль сервера", "Complete server profile"), auto,
+                proxies.Length == 1 ? Text(proxies[0]["protocol"])!.ToUpperInvariant() : "XRAY", endpoint.Address, endpoint.Port)
+            {
+                LegacyId = legacy,
+                ProbeEndpoints = auto ? [] : DescribeProbeEndpoints(profile, proxies)
+            };
         }).ToArray();
     }
+
     public string Build(string rawJson, VpnLocation location, DnsProfile dnsProfile = DnsProfile.Automatic, IReadOnlyList<string>? directProcesses = null, IReadOnlyList<SubscriptionNode>? subscriptionNodes = null) =>
         Build(rawJson, location, dnsProfile, ApplicationRoutingMode.DirectBlockList, directProcesses, subscriptionNodes);
     public string Build(string rawJson, VpnLocation location, DnsProfile dnsProfile, ApplicationRoutingMode applicationRoutingMode, IReadOnlyList<string>? selectedProcesses,
         IReadOnlyList<SubscriptionNode>? subscriptionNodes = null, VpnConnectionMode connectionMode = VpnConnectionMode.Tun, bool domainRoutingEnabled = false,
-        bool domainRoutingWhitelist = false, IReadOnlyList<string>? domainRules = null, bool blockAdsAndTrackers = false, FragmentationOptions? fragmentation = null)
+        bool domainRoutingWhitelist = false, IReadOnlyList<string>? domainRules = null, bool blockAdsAndTrackers = false, FragmentationOptions? fragmentation = null, ConnectivityProbe? probe = null)
     {
         var original = ResolveProfile(Profiles(rawJson), location);
         if (dnsProfile != DnsProfile.Automatic) throw new InvalidOperationException(L("Для полных профилей выберите автоматический DNS. Замена серверного DNS не поддерживается.", "Complete profiles require automatic DNS; provider overrides are unsupported."));
         if (ContainsBalancer(original)) ValidateBalancers(original);
+        if (!ContainsBalancer(original) && (probe is not null || selectedProcesses?.Count > 0 ||
+            (domainRoutingEnabled && domainRules?.Count > 0)))
+        {
+            var exits = original["outbounds"]!.AsArray().OfType<JsonObject>().ToArray();
+            var proxies = exits.Where(o => ProxyProtocols.Contains(Text(o["protocol"]) ?? "")).ToArray();
+            if (proxies.Length == 1 && string.IsNullOrWhiteSpace(Text(proxies[0]["tag"])))
+            {
+                var tag = "paradise-proxy";
+                while (exits.Any(o => Text(o["tag"]) == tag)) tag += "-1";
+                proxies[0]["tag"] = tag;
+            }
+        }
         var root = (JsonObject)original.DeepClone();
+        foreach (var key in ProfileMetadata) root.Remove(key);
         if (root["stats"] is null) root["stats"] = new JsonObject();
-        AdaptInbounds(root, connectionMode);
+        AdaptInbounds(root, connectionMode, domainRoutingEnabled && domainRules is { Count: > 0 });
         ApplyOverlays(root, applicationRoutingMode, selectedProcesses, domainRoutingEnabled, domainRoutingWhitelist, domainRules);
-        foreach (var property in original.Where(p => p.Key is not "inbounds" and not "routing" and not "outbounds"))
+        foreach (var property in original.Where(p => !ProfileMetadata.Contains(p.Key) && p.Key is not "inbounds" and not "routing" and not "outbounds"))
             if (!JsonNode.DeepEquals(property.Value, root[property.Key])) throw new InvalidOperationException(L($"Адаптация изменила защищённое поле {property.Key}. Подключение отменено.", $"Adaptation changed protected field: {property.Key}."));
         if (!JsonNode.DeepEquals(original["outbounds"], root["outbounds"]))
             EnsureOnlyAddedFreedom(original["outbounds"] as JsonArray, root["outbounds"] as JsonArray);
         if (blockAdsAndTrackers) ApplyAdBlocking(root);
+        if (probe is not null) AddProbeRoute(root, VpnTarget(original), probe);
         fragmentation?.Apply(root);
         return root.ToJsonString(new JsonSerializerOptions { WriteIndented = true });
     }
@@ -147,19 +201,32 @@ public sealed class XrayConfigBuilder
         root["routing"] = routing;
     }
 
-    private static void AdaptInbounds(JsonObject root, VpnConnectionMode mode)
+    private static void AdaptInbounds(JsonObject root, VpnConnectionMode mode, bool sniffDomains)
     {
         var inbounds = root["inbounds"] as JsonArray;
         var original = inbounds?.OfType<JsonObject>().FirstOrDefault(inbound => Text(inbound["protocol"]) is "socks" or "http" or "mixed" or "tun");
         var tag = Text(original?["tag"]) ?? "tun-in";
         if (mode == VpnConnectionMode.Proxy)
         {
-            root["inbounds"] = new JsonArray(ProxyInbound("socks", "paradise-socks", 10808, original), ProxyInbound("http", "paradise-http", 10809, original));
+            var socks = inbounds?.OfType<JsonObject>().FirstOrDefault(inbound => Text(inbound["protocol"]) is "socks" or "mixed");
+            var http = inbounds?.OfType<JsonObject>().FirstOrDefault(inbound => Text(inbound["protocol"]) == "http");
+            var socksTag = Text(socks?["tag"]) ?? "paradise-socks";
+            var httpTag = Text(http?["tag"]) ?? "paradise-http";
+            while (httpTag == socksTag) httpTag += "-http";
+            var localSocks = ProxyInbound("socks", socksTag, 10808, socks ?? original);
+            var localHttp = ProxyInbound("http", httpTag, 10809, http ?? original);
+            if (sniffDomains)
+            {
+                EnableDomainSniffing(localSocks);
+                EnableDomainSniffing(localHttp);
+            }
+            root["inbounds"] = new JsonArray(localSocks, localHttp);
             return;
         }
         var gateway = SelectGateway();
         var adapted = new JsonObject { ["tag"] = tag, ["port"] = 0, ["protocol"] = "tun" };
         if (original?["sniffing"] is JsonNode sniffing) adapted["sniffing"] = sniffing.DeepClone();
+        if (sniffDomains) EnableDomainSniffing(adapted);
         var settings = new JsonObject();
         settings["name"] = "ParadiseVPN"; settings["desc"] = "Paradise VPN"; settings["mtu"] ??= 1500; settings["userLevel"] = 0;
         settings["gateway"] = new JsonArray(gateway + "/30");
@@ -172,12 +239,19 @@ public sealed class XrayConfigBuilder
             throw new InvalidOperationException(L("TUN-адаптер должен остаться IPv4. IPv6-шлюз и ::/0 не добавляются.", "The TUN adapter must stay IPv4. No IPv6 gateway or ::/0 is added."));
         adapted["settings"] = settings; root["inbounds"] = new JsonArray(adapted);
     }
-    private static bool IsPort53(JsonNode? node)
+    private static void EnableDomainSniffing(JsonObject inbound)
     {
-        if (node is not JsonValue value) return false;
-        if (value.TryGetValue<int>(out var number)) return number == 53;
-        return value.TryGetValue<string>(out var text) && text == "53";
+        var settings = inbound["sniffing"] as JsonObject ?? new JsonObject();
+        var overrides = settings["destOverride"] as JsonArray ?? new JsonArray();
+        foreach (var protocol in new[] { "http", "tls", "quic" })
+            if (!overrides.Any(value => Text(value) == protocol)) overrides.Add(protocol);
+        settings["enabled"] = true;
+        settings["metadataOnly"] = false;
+        settings["routeOnly"] ??= true;
+        settings["destOverride"] = overrides;
+        inbound["sniffing"] = settings;
     }
+
     private static bool ContainsColonText(JsonNode? node) => node switch
     {
         JsonObject obj => obj.Any(pair => ContainsColonText(pair.Value)),
@@ -244,59 +318,20 @@ public sealed class XrayConfigBuilder
     }
     private static void ApplyOverlays(JsonObject root, ApplicationRoutingMode mode, IReadOnlyList<string>? selectedProcesses, bool domainsEnabled, bool whitelist, IReadOnlyList<string>? domainRules)
     {
-        var processes = selectedProcesses?.Where(p => !string.IsNullOrWhiteSpace(p)).Select(p => p.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToArray() ?? [];
-        var domains = domainsEnabled ? domainRules?.Where(d => !string.IsNullOrWhiteSpace(d)).Select(d => d.Trim().TrimEnd('.').ToLowerInvariant()).Where(d => d.Length > 0).Distinct(StringComparer.OrdinalIgnoreCase).ToArray() ?? [] : [];
+        var processes = selectedProcesses?.Where(path => !string.IsNullOrWhiteSpace(path))
+            .Distinct(StringComparer.Ordinal).ToArray() ?? [];
+        var domains = domainsEnabled ? domainRules?.Where(domain => !string.IsNullOrWhiteSpace(domain))
+            .Select(domain => domain.Trim().TrimEnd('.').ToLowerInvariant()).Distinct(StringComparer.Ordinal).ToArray() ?? [] : [];
         if (processes.Length == 0 && domains.Length == 0) return;
-        if (processes.Any(p => !Path.IsPathFullyQualified(p))) throw new InvalidOperationException(L("Для маршрутизации приложений выберите полные пути к исполняемым файлам.", "Application routing requires absolute executable paths."));
-        if (domains.Any(d => Uri.CheckHostName(d) != UriHostNameType.Dns)) throw new InvalidOperationException(L("Для маршрутизации сайтов укажите домены без схемы URL, путей и масок.", "Site routing requires domain names without URL schemes, paths or wildcards."));
-        if (domains.Length > 0) ApplyDomainRouting(root, whitelist, domains);
-        if (processes.Length > 0) ApplyProcessRouting(root, mode, processes);
-    }
-    private static void ApplyDomainRouting(JsonObject root, bool whitelist, string[] domains)
-    {
-        var directTag = EnsureFreedom(root);
+        if (processes.Any(path => !Path.IsPathFullyQualified(path))) throw new InvalidOperationException(L("Для маршрутизации приложений выберите полные пути к исполняемым файлам.", "Application routing requires absolute executable paths."));
+        if (domains.Any(domain => Uri.CheckHostName(domain) != UriHostNameType.Dns)) throw new InvalidOperationException(L("Для маршрутизации сайтов укажите домены без схемы URL, путей и масок.", "Site routing requires domain names without URL schemes, paths or wildcards."));
+
         var routing = Routing(root);
-        var existing = routing["rules"] as JsonArray ?? new JsonArray();
-        var domainArray = new JsonArray(domains.Select(domain => (JsonNode?)JsonValue.Create("domain:" + domain)).ToArray());
-        var rules = new JsonArray();
-        if (whitelist)
-        {
-            var proxyRule = new JsonObject { ["type"] = "field", ["domain"] = domainArray };
-            var balancerTag = (routing["balancers"] as JsonArray)?.OfType<JsonObject>().Select(balancer => Text(balancer["tag"])).FirstOrDefault(tag => !string.IsNullOrWhiteSpace(tag));
-            if (balancerTag is not null) proxyRule["balancerTag"] = balancerTag;
-            else if (FirstProxyTag(root) is string proxyTag) proxyRule["outboundTag"] = proxyTag;
-            rules.Add(proxyRule);
-            rules.Add(new JsonObject { ["type"] = "field", ["network"] = "tcp,udp", ["outboundTag"] = directTag });
-        }
-        else
-        {
-            rules.Add(new JsonObject { ["type"] = "field", ["domain"] = domainArray, ["outboundTag"] = directTag });
-            foreach (var rule in existing)
-                if (rule is not null) rules.Add(rule.DeepClone());
-        }
-        routing["rules"] = rules;
+        var existing = (routing["rules"] as JsonArray)?.OfType<JsonObject>().ToArray() ?? [];
+        routing["rules"] = MergeRoutes(root, existing, processes, domains,
+            mode == ApplicationRoutingMode.VpnAllowList, whitelist);
     }
-    private static void ApplyProcessRouting(JsonObject root, ApplicationRoutingMode mode, string[] processes)
-    {
-        var directTag = EnsureFreedom(root);
-        var rules = Routing(root)["rules"] as JsonArray ?? new JsonArray();
-        Routing(root)["rules"] = rules;
-        var rule = new JsonObject { ["type"] = "field", ["process"] = new JsonArray(processes.Select(process => (JsonNode?)JsonValue.Create(process)).ToArray()) };
-        if (mode == ApplicationRoutingMode.VpnAllowList)
-        {
-            if (FirstBalancerTag(root) is string balancerTag) rule["balancerTag"] = balancerTag;
-            else if (FirstProxyTag(root) is string proxyTag) rule["outboundTag"] = proxyTag;
-            else rule["outboundTag"] = directTag;
-            rules.Insert(0, rule);
-            var hasCatchAll = rules.OfType<JsonObject>().Any(item => Text(item["network"]) is "tcp,udp" or "udp,tcp" && Text(item["outboundTag"]) == directTag && item["process"] is null && item["domain"] is null);
-            if (!hasCatchAll) rules.Add(new JsonObject { ["type"] = "field", ["network"] = "tcp,udp", ["outboundTag"] = directTag });
-        }
-        else
-        {
-            rule["outboundTag"] = directTag;
-            rules.Insert(0, rule);
-        }
-    }
+
     private static JsonObject Routing(JsonObject root)
     {
         if (root["routing"] is JsonObject routing) return routing;
@@ -323,10 +358,6 @@ public sealed class XrayConfigBuilder
         outbounds.Add(new JsonObject { ["protocol"] = "freedom", ["tag"] = candidate });
         return candidate;
     }
-    private static string? FirstProxyTag(JsonObject root) => root["outbounds"] is JsonArray outbounds
-        ? outbounds.OfType<JsonObject>().Select(outbound => (Protocol: Text(outbound["protocol"])?.ToLowerInvariant(), Tag: Text(outbound["tag"]))).FirstOrDefault(item => item.Tag is not null && item.Protocol is not ("freedom" or "blackhole" or "dns" or "loopback")).Tag
-        : null;
-    private static string? FirstBalancerTag(JsonObject root) => (root["routing"]?["balancers"] as JsonArray)?.OfType<JsonObject>().Select(balancer => Text(balancer["tag"])).FirstOrDefault(tag => !string.IsNullOrWhiteSpace(tag));
     private static void EnsureOnlyAddedFreedom(JsonArray? before, JsonArray? after)
     {
         if (before is null || after is null || after.Count <= before.Count) throw new InvalidOperationException(L("Адаптация изменила выходы профиля. Подключение отменено.", "Adaptation changed profile outbounds."));
@@ -338,27 +369,11 @@ public sealed class XrayConfigBuilder
     }
     private static JsonObject ResolveProfile(IReadOnlyList<JsonObject> profiles, VpnLocation location)
     {
-        var byId = profiles.FirstOrDefault(profile => Identity(profile) == location.Id);
-        if (byId is not null) return byId;
-        if (location.IsAutomatic || string.Equals(location.Id, "auto", StringComparison.OrdinalIgnoreCase)) return ChooseAuto(profiles);
-        var manual = profiles.Select((profile, index) => (profile, name: DisplayName(profile, index))).Where(item => !IsAutoName(item.name)).ToArray();
-        var wanted = NormalizeName(location.Name);
-        var byName = manual.FirstOrDefault(item => NormalizeName(item.name) == wanted).profile;
-        if (byName is not null) return byName;
-        var address = location.Address?.Trim().ToLowerInvariant();
-        if (!string.IsNullOrEmpty(address))
-        {
-            var byEndpoint = manual.FirstOrDefault(item => OutboundEndpoints(item.profile).Any(endpoint => endpoint.Address == address && (location.Port is null || endpoint.Port == location.Port))).profile;
-            if (byEndpoint is not null) return byEndpoint;
-        }
-        throw new InvalidOperationException(L($"Paradise Backend не выдал Xray JSON для «{location.Name}». Проверьте Xray JSON Response Rule/Template.", $"Paradise Backend did not return Xray JSON for \"{location.Name}\"."));
-    }
-    private static JsonObject ChooseAuto(IReadOnlyList<JsonObject> profiles)
-    {
-        for (var index = 0; index < profiles.Count; index++)
-            if (IsAutoName(DisplayName(profiles[index], index))) return profiles[index];
-        return profiles.FirstOrDefault(ContainsBalancer)
-            ?? throw new InvalidOperationException(L("В Xray JSON не найден профиль Auto. Проверьте виртуальный хост Auto и Xray JSON template в Paradise Backend.", "No Auto profile was found in the Xray JSON."));
+        var locations = DescribeProfiles(profiles);
+        var index = Array.FindIndex(locations, item => item.Id == location.Id || item.LegacyId == location.Id);
+        if (index >= 0) return profiles[index];
+        throw new InvalidOperationException(L("Локация изменилась. Выберите сервер заново.",
+            "The location changed. Please select a server again."));
     }
     private static void ValidateBalancers(JsonObject root)
     {
@@ -380,26 +395,10 @@ public sealed class XrayConfigBuilder
         var proxies = (profile["outbounds"] as JsonArray)?.OfType<JsonObject>().Where(outbound => ProxyProtocols.Contains(Text(outbound["protocol"]) ?? "")).ToArray() ?? [];
         return Label(profile) ?? (proxies.Length == 1 ? Text(proxies[0]["tag"]) : null) ?? L($"Профиль {index + 1}", $"Profile {index + 1}");
     }
-    private static bool IsAutoName(string? name) => name?.Contains("auto", StringComparison.OrdinalIgnoreCase) == true;
+    private static bool IsAutoName(string? name) => Regex.IsMatch(
+        Regex.Replace(name ?? "", @"\[[^]]*\]", ""), @"\bauto\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     public static bool UsesBalancer(string config) => JsonNode.Parse(config) is JsonObject profile && ContainsBalancer(profile);
     private static bool ContainsBalancer(JsonObject profile) => profile["routing"]?["balancers"] is JsonArray { Count: > 0 };
-    private static string NormalizeName(string value)
-    {
-        var text = value.ToLowerInvariant();
-        text = Regex.Replace(text, @"\[[^\]]*]", " ");
-        text = Regex.Replace(text, @"[^\p{L}\p{N}]+", " ");
-        return Regex.Replace(text.Trim(), @"\s+", " ");
-    }
-    private static IEnumerable<(string Address, int? Port)> OutboundEndpoints(JsonObject profile)
-    {
-        if (profile["outbounds"] is not JsonArray outbounds) yield break;
-        foreach (var outbound in outbounds.OfType<JsonObject>())
-        {
-            var endpoint = ReadEndpointInfo(outbound);
-            if (!string.IsNullOrWhiteSpace(endpoint.Address)) yield return (endpoint.Address.ToLowerInvariant(), endpoint.Port);
-        }
-    }
-
     private static (string? Address, int? Port) ReadEndpointInfo(JsonObject outbound)
     {
         if (outbound["settings"] is not JsonObject settings)
@@ -409,6 +408,40 @@ public sealed class XrayConfigBuilder
         if (settings["servers"] is JsonArray servers && servers.FirstOrDefault() is JsonObject server)
             return (server["address"]?.GetValue<string>(), ReadPort(server["port"]));
         return (null, null);
+    }
+
+    private static VpnProbeEndpoint[] DescribeProbeEndpoints(JsonObject profile, JsonObject[] proxies)
+    {
+        var route = FindVpnTarget(profile);
+        IEnumerable<(JsonObject Outbound, bool IsFallback)> candidates = proxies.Select(outbound => (outbound, false));
+        if (Text(route?["outboundTag"]) is string outboundTag)
+            candidates = candidates.Where(candidate => Text(candidate.Outbound["tag"]) == outboundTag);
+        else if (profile["routing"]?["balancers"] is JsonArray { Count: > 0 } balancers)
+        {
+            var balancerTag = Text(route?["balancerTag"]);
+            candidates = balancers.OfType<JsonObject>()
+                .Where(balancer => balancerTag is null || Text(balancer["tag"]) == balancerTag)
+                .SelectMany(balancer => BalancerOutbounds(profile, balancer))
+                .Where(candidate => ProxyProtocols.Contains(Text(candidate.Outbound["protocol"]) ?? ""));
+        }
+
+        return candidates.SelectMany(candidate => ReadProbeEndpoints(candidate.Outbound, candidate.IsFallback))
+            .OrderBy(endpoint => endpoint.IsFallback)
+            .DistinctBy(endpoint => (endpoint.Address.ToUpperInvariant(), endpoint.Port))
+            .ToArray();
+    }
+
+    private static IEnumerable<VpnProbeEndpoint> ReadProbeEndpoints(JsonObject outbound, bool isFallback)
+    {
+        if (outbound["settings"] is not JsonObject settings) yield break;
+        var servers = settings["vnext"] as JsonArray ?? settings["servers"] as JsonArray;
+        IEnumerable<JsonObject> entries = servers is null ? [settings] : servers.OfType<JsonObject>();
+        foreach (var entry in entries)
+        {
+            if (Text(entry["address"])?.Trim() is { Length: > 0 } address &&
+                ReadPort(entry["port"]) is > 0 and <= 65535 and int port)
+                yield return new VpnProbeEndpoint(address, port, isFallback);
+        }
     }
 
     private static int? ReadPort(JsonNode? node) =>

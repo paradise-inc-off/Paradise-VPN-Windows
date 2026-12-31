@@ -51,6 +51,9 @@ export function AppRoutingScreen({ state, onBack }: { state: AppState; onBack: (
           <Box sx={{ flex: 1 }} />
           <Button startIcon={<SyncRoundedIcon />} onClick={() => void call("refreshApps")} disabled={!state.settings.routing}>{t(state, "Обновить список", "Refresh list")}</Button>
         </Stack>
+        <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }}>
+          {t(state, "Правила сайтов имеют приоритет над приложениями. Пустой список не меняет маршруты.", "Site rules take priority over apps. An empty list does not change routes.")}
+        </Typography>
         <TextField
           value={query}
           onChange={(event) => setQuery(event.target.value)}
@@ -61,19 +64,25 @@ export function AppRoutingScreen({ state, onBack }: { state: AppState; onBack: (
         />
         <Stack sx={{ mt: 1.5, maxHeight: "min(52vh, 520px)", overflow: "auto", borderRadius: "2px", border: "1px solid", borderColor: "divider" }}>
           {apps.map((app) => (
-            <Stack key={app.name} direction="row" spacing={1.5} sx={{ alignItems: "center", px: 1.5, py: 1, borderBottom: "1px solid", borderColor: "divider", "&:last-child": { borderBottom: 0 } }}>
-              <Checkbox disabled={!state.settings.routing} checked={app.selected} onChange={(_, checked) => void call("appSelected", { name: app.name, selected: checked })} slotProps={{ input: { "aria-label": app.name } }} />
+            <Stack key={app.path} direction="row" spacing={1.5} sx={{ alignItems: "center", px: 1.5, py: 1, borderBottom: "1px solid", borderColor: "divider", "&:last-child": { borderBottom: 0 } }}>
+              <Checkbox disabled={!state.settings.routing} checked={app.selected} onChange={(_, checked) => void call("appSelected", { path: app.path, selected: checked })} slotProps={{ input: { "aria-label": app.name } }} />
               <Box sx={{ minWidth: 0 }}>
-                <Typography sx={{ fontWeight: 650 }}>{app.name}.exe</Typography>
+                <Typography sx={{ fontWeight: 650 }}>{app.name}</Typography>
                 <Typography variant="caption" color="text.secondary" sx={{ wordBreak: "break-all" }}>{app.path}</Typography>
               </Box>
             </Stack>
           ))}
           {!apps.length && <Typography color="text.secondary" sx={{ p: 3, textAlign: "center" }}>{t(state, "Приложения не найдены", "No apps found")}</Typography>}
         </Stack>
-        <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }}>
-          {t(state, "Изменения применятся при следующем подключении к VPN.", "Changes apply on the next VPN connection.")}
-        </Typography>
+        {state.connection.connected ? (
+          <Button sx={{ mt: 1.5 }} disabled={state.busy || state.connection.transitioning} onClick={() => void call("applyRouting")}>
+            {t(state, "Применить и переподключить", "Apply and reconnect")}
+          </Button>
+        ) : (
+          <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }}>
+            {t(state, "Изменения применятся при следующем подключении к VPN.", "Changes apply on the next VPN connection.")}
+          </Typography>
+        )}
       </Card>
     </Stack>
   );

@@ -2,28 +2,31 @@ import { alpha, createTheme, darken, getContrastRatio, lighten } from "@mui/mate
 
 const schemes = {
   light: {
-    primary: "#A03916", primaryContainer: "#E9DCD0",
+    primaryContainer: "#E9DCD0",
     surface: "#F4EEE5", surfaceLow: "#ECE6DC", surfaceHigh: "#FAF5ED", surfaceHighest: "#E3DBCE",
     onSurface: "#27211D", onSurfaceVariant: "#5D554D", outline: "#A79C8D",
-    error: "#943E3E", success: "#40604A", warning: "#77501B",
   },
   dark: {
-    primary: "#DE805D", primaryContainer: "#261D18",
+    primaryContainer: "#261D18",
     surface: "#050505", surfaceLow: "#100F0E", surfaceHigh: "#151311", surfaceHighest: "#211F1D",
     onSurface: "#D5CCC1", onSurfaceVariant: "#ACA59C", outline: "#49433D",
-    error: "#DB8C8C", success: "#8EAF93", warning: "#D5AA70",
   },
 } as const;
 
 const displayFont = '"Fraunces", "Literata", Georgia, serif';
 const interfaceFont = '"Space Grotesk", "Onest", "Segoe UI", sans-serif';
 const brandAccent = "#C2491C";
+const statusColors = {
+  success: { main: "#63866A", contrastText: "#100F0E" },
+  warning: { main: "#B38242", contrastText: "#100F0E" },
+  error: { main: "#BF6262", contrastText: "#100F0E" },
+} as const;
 const radius = 2;
 
 export function createParadiseTheme(dark: boolean, systemAccent?: string) {
   const colors = dark ? schemes.dark : schemes.light;
   const accent = systemAccent && /^#[\da-f]{6}$/i.test(systemAccent) ? systemAccent : brandAccent;
-  const active = accent === brandAccent ? colors.primary
+  const active = accent === brandAccent ? brandAccent
     : getContrastRatio(accent, colors.surfaceLow) >= 5 ? accent
     : dark ? lighten(accent, 0.66) : darken(accent, 0.65);
   const activeContainer = accent === brandAccent ? colors.primaryContainer : alpha(active, 0.14);
@@ -35,9 +38,7 @@ export function createParadiseTheme(dark: boolean, systemAccent?: string) {
       mode: dark ? "dark" : "light",
       primary: { main: active, contrastText: colors.surface, light: activeContainer },
       secondary: { main: colors.onSurface, contrastText: colors.surface },
-      error: { main: colors.error, contrastText: colors.surface },
-      success: { main: colors.success, contrastText: colors.surface },
-      warning: { main: colors.warning, contrastText: colors.surface },
+      ...statusColors,
       background: {
         default: colors.surface,
         paper: colors.surfaceLow,
@@ -72,6 +73,7 @@ export function createParadiseTheme(dark: boolean, systemAccent?: string) {
         styleOverrides: {
           ":root": {
             "--paradise-accent": accent,
+            "--paradise-on-accent": getContrastRatio(accent, "#FFFFFF") >= 4.5 ? "#FFFFFF" : "#000000",
             "--paradise-primary-container": activeContainer,
             "--paradise-on-primary-container": active,
             "--paradise-secondary-container": colors.surfaceHighest,
@@ -308,6 +310,7 @@ export function createParadiseTheme(dark: boolean, systemAccent?: string) {
         },
       },
       MuiSnackbar: {
+        defaultProps: { anchorOrigin: { vertical: "bottom", horizontal: "left" } },
         styleOverrides: {
           root: { bottom: 24 },
         },

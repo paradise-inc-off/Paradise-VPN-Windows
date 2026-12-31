@@ -18,6 +18,8 @@ if (args.Contains("--updates-only", StringComparer.Ordinal))
     return;
 }
 await SecurityChecks.RunAsync(Check);
+await SessionChecks.RunAsync(Check);
+await RoutingChecks.RunAsync(Check);
 if (args.Contains("--portable", StringComparer.Ordinal))
 {
     ProfilePreservationChecks.Run(Check);

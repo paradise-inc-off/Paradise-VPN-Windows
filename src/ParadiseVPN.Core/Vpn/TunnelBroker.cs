@@ -31,7 +31,7 @@ public sealed class TunnelBroker : IAsyncDisposable
         catch
         {
             IsConnected = false;
-            Cleanup(); // Pipe loss makes the helper terminate its owned core.
+            await CleanupAsync(); // Pipe loss makes the helper terminate its owned core.
             return false;
         }
         finally { _gate.Release(); }
@@ -44,6 +44,7 @@ public sealed class TunnelBroker : IAsyncDisposable
         {
             if (IsConnected)
                 return;
+            if (_helper is not null) await CleanupAsync();
             await StartHelperAsync(cancellationToken);
             var response = await SendAsync("connect", xrayConfig, cancellationToken);
             if (!response.Success)
@@ -53,7 +54,7 @@ public sealed class TunnelBroker : IAsyncDisposable
         catch
         {
             IsConnected = false;
-            Cleanup();
+            await CleanupAsync();
             throw;
         }
         finally
@@ -73,8 +74,8 @@ public sealed class TunnelBroker : IAsyncDisposable
         finally
         {
             IsConnected = false;
-            Cleanup();
-            _gate.Release();
+            try { await CleanupAsync(); }
+            finally { _gate.Release(); }
         }
     }
 
@@ -113,7 +114,9 @@ public sealed class TunnelBroker : IAsyncDisposable
 
         try
         {
-            _helper = Process.Start(startInfo) ?? throw new InvalidOperationException("Не удалось запустить Tunnel Helper.");
+            // ShellExecute can wait for UAC. Keep the desktop dispatcher free while Windows asks for consent.
+            _helper = await Task.Run(() => Process.Start(startInfo), cancellationToken)
+                ?? throw new InvalidOperationException("Не удалось запустить Tunnel Helper.");
         }
         catch (Win32Exception exception) when (exception.NativeErrorCode == 1223)
         {
@@ -165,18 +168,34 @@ public sealed class TunnelBroker : IAsyncDisposable
             ?? throw new IOException("Tunnel Helper вернул некорректный ответ.");
     }
 
-    private void Cleanup()
+    private async Task CleanupAsync()
     {
-        _writer?.Dispose();
-        _reader?.Dispose();
-        _pipe?.Dispose();
-        _helper?.Dispose();
+        var helper = _helper;
+        var pipe = _pipe;
+        var writer = _writer;
+        var reader = _reader;
         _writer = null;
         _reader = null;
         _messages = null;
         _pipe = null;
-        _helper = null;
         _token = null;
+        // Close the pipe first so cleanup proceeds even if the helper has already disconnected.
+        pipe?.Dispose();
+        try { writer?.Dispose(); } catch (IOException) { } catch (ObjectDisposedException) { }
+        reader?.Dispose();
+        if (helper is null) return;
+
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(12));
+        try
+        {
+            await helper.WaitForExitAsync(timeout.Token);
+            helper.Dispose();
+            _helper = null;
+        }
+        catch (OperationCanceledException) when (timeout.IsCancellationRequested)
+        {
+            throw new TimeoutException("Tunnel Helper did not stop in time.");
+        }
     }
 
     public async ValueTask DisposeAsync()

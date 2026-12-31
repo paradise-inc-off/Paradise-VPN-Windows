@@ -213,12 +213,16 @@ static class ProfilePreservationChecks
 
         var whitelist = JsonNode.Parse(builder.Build(Catalog, germany, DnsProfile.Automatic, ApplicationRoutingMode.DirectBlockList, null, null, VpnConnectionMode.Tun, true, true, ["example.org"]))!.AsObject();
         var whitelistRules = whitelist["routing"]!["rules"]!.AsArray();
-        check(whitelistRules.Count == 2 && whitelistRules[0]!["balancerTag"]!.GetValue<string>() == "bal", "A domain allow-list sends the domains through the profile balancer");
-        check(whitelistRules[1]!["outboundTag"]!.GetValue<string>() == "freedom-exit", "A domain allow-list sends the remaining traffic through freedom");
+        check(whitelistRules.Count == 4 &&
+            JsonNode.DeepEquals(whitelistRules[0], germanyProfile["routing"]!["rules"]![0]) &&
+            JsonNode.DeepEquals(whitelistRules[1], germanyProfile["routing"]!["rules"]![1]),
+            "A domain allow-list preserves the provider DNS routes");
+        check(whitelistRules[2]!["balancerTag"]!.GetValue<string>() == "bal", "A domain allow-list sends the domains through the profile balancer");
+        check(whitelistRules[3]!["outboundTag"]!.GetValue<string>() == "freedom-exit", "A domain allow-list sends the remaining traffic through freedom");
         check(JsonNode.DeepEquals(whitelist["dns"], germanyProfile["dns"]), "Domain routing leaves the profile dns object unchanged");
 
         var bypass = JsonNode.Parse(builder.Build(Catalog, germany, DnsProfile.Automatic, ApplicationRoutingMode.DirectBlockList, null, null, VpnConnectionMode.Tun, true, false, ["example.org"]))!.AsObject();
-        check(bypass["routing"]!["rules"]![0]!["outboundTag"]!.GetValue<string>() == "freedom-exit", "A domain bypass uses the freedom outbound");
+        check(bypass["routing"]!["rules"]![2]!["outboundTag"]!.GetValue<string>() == "freedom-exit", "A domain bypass uses the freedom outbound");
         check(bypass["routing"]!["rules"]!.AsArray().Count == germanyProfile["routing"]!["rules"]!.AsArray().Count + 1, "A domain bypass keeps the server rules");
 
         var directNamedProxy = germanyProfile.DeepClone().AsObject();
@@ -227,7 +231,7 @@ static class ProfilePreservationChecks
         var directNamed = builder.ParseLocations(directNamedJson).Single();
         var builtDirectNamed = JsonNode.Parse(builder.Build(directNamedJson, directNamed, DnsProfile.Automatic, ApplicationRoutingMode.DirectBlockList, null, null, VpnConnectionMode.Tun, true, false, ["example.org"]))!.AsObject();
         check(builtDirectNamed["outbounds"]!.AsArray()[1]!["protocol"]!.GetValue<string>() == "vless", "A proxy tagged direct stays a proxy");
-        check(builtDirectNamed["routing"]!["rules"]![0]!["outboundTag"]!.GetValue<string>() == "paradise-direct-1", "A missing freedom outbound is created with a free tag");
+        check(builtDirectNamed["routing"]!["rules"]![2]!["outboundTag"]!.GetValue<string>() == "paradise-direct-1", "A missing freedom outbound is created with a free tag");
 
         var missingDns = germanyProfile.DeepClone().AsObject();
         missingDns.Remove("dns");

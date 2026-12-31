@@ -16,7 +16,7 @@ export interface LocationItem {
   automatic: boolean;
   flag: string;
   flagSrc: string;
-  flagHint?: string;
+  flagHint?: string | null;
   subtitle: string;
   protocol: string;
   quality: string;
@@ -62,7 +62,7 @@ export interface AppState {
     subtitle: string;
     flag: string;
     flagSrc: string;
-    flagHint?: string;
+    flagHint?: string | null;
     protocol: string;
     quality: string;
   };
@@ -152,6 +152,7 @@ export interface AppState {
     domainsWhitelist: boolean;
     domains: string[];
     domainsSummary: string;
+    appsSelectedCount: number;
     apps: { name: string; path: string; selected: boolean }[];
     hwid: string;
     version: string;
@@ -266,6 +267,7 @@ export const emptyState: AppState = {
     domainsWhitelist: false,
     domains: [],
     domainsSummary: "",
+    appsSelectedCount: 0,
     apps: [],
     hwid: "",
     version: "",

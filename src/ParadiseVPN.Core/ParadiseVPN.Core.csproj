@@ -4,6 +4,7 @@
     <AssemblyName>ParadiseVPN.Core</AssemblyName>
   </PropertyGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="ParadiseVPN.Checks" />
     <EmbeddedResource Include="..\..\third_party\xray\runtime-hashes.json" LogicalName="ParadiseVPN.Xray.RuntimeHashes" />
   </ItemGroup>
 </Project>

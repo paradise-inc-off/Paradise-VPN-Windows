@@ -55,8 +55,13 @@ export function App({ state }: { state: AppState }) {
     pageScroller.current?.scrollTo(0, 0);
   };
   useEffect(() => {
+    if (state.screen !== "shell") {
+      setPage("home");
+      setNoticeOpen(false);
+      setNotice(null);
+      return;
+    }
     if (!state.error && !state.success) return;
-    if (state.screen === "login" || state.screen === "splash" || state.screen === "onboarding") return;
     setNotice({ text: state.error || state.success, error: Boolean(state.error) });
     setNoticeOpen(true);
     void call("clearNotice");
@@ -122,7 +127,6 @@ export function App({ state }: { state: AppState }) {
       <Snackbar
         open={noticeOpen && notice !== null}
         autoHideDuration={3000}
-        anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
         slots={{ transition: NoticeTransition }}
         onClose={(_, reason) => {
           if (reason === "clickaway") return;

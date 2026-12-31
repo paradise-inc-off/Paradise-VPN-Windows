@@ -2,7 +2,7 @@ import { Button, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, St
 import { useState } from "react";
 import { call } from "../bridge";
 import { t } from "../chrome";
-import { SettingsRoundedIcon } from "../icons";
+import { FragmentationIcon } from "../icons";
 import type { AppState } from "../types";
 import { SettingsRow } from "./shared";
 
@@ -37,7 +37,7 @@ export function FragmentationSettings({ state }: { state: AppState }) {
 
   return <>
     <SettingsRow
-      icon={SettingsRoundedIcon}
+      icon={FragmentationIcon}
       title={title}
       subtitle={error && !draft ? error : t(state, "Для TLS и REALITY через TCP. После переподключения.", "For TLS and REALITY over TCP. Reconnect to apply.")}
       trailing={

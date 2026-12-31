@@ -22,35 +22,57 @@ public sealed class LocationQualityService
 {
     private static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(2.5);
 
+    private readonly SemaphoreSlim _connections = new(64);
+
+    public static bool CanCheck(VpnLocation location) => !location.IsAutomatic &&
+        (location.ProbeEndpoints.Count > 0 || HasSingleEndpoint(location));
+
+    private static bool HasSingleEndpoint(VpnLocation location) =>
+        !string.IsNullOrWhiteSpace(location.Address) && location.Port is > 0 and <= 65535;
+
     public async Task<LocationQualitySnapshot> CheckAsync(
         VpnLocation location,
         CancellationToken cancellationToken = default)
     {
         var checkedAt = DateTimeOffset.UtcNow;
-        if (location.IsAutomatic || string.IsNullOrWhiteSpace(location.Address) || location.Port is not > 0)
+        if (!CanCheck(location))
             return LocationQualitySnapshot.Unknown(location.Id, checkedAt);
 
+        var endpoints = location.ProbeEndpoints.Count > 0
+            ? location.ProbeEndpoints
+            : [new VpnProbeEndpoint(location.Address!, location.Port!.Value)];
+
+        var results = await Task.WhenAll(endpoints.Select(async endpoint =>
+            (endpoint.IsFallback, Latency: await MeasureAsync(endpoint, cancellationToken))));
+        var latency = results.Where(result => !result.IsFallback).Select(result => result.Latency).Min()
+            ?? results.Where(result => result.IsFallback).Select(result => result.Latency).Min();
+
+        return new LocationQualitySnapshot(location.Id, latency, latency.HasValue, checkedAt);
+    }
+
+    private async Task<int?> MeasureAsync(VpnProbeEndpoint endpoint, CancellationToken cancellationToken)
+    {
+        await _connections.WaitAsync(cancellationToken);
         try
         {
             using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             timeout.CancelAfter(ConnectTimeout);
             using var client = new TcpClient();
             var stopwatch = Stopwatch.StartNew();
-            await client.ConnectAsync(location.Address, location.Port.Value, timeout.Token);
-            stopwatch.Stop();
-            return new LocationQualitySnapshot(
-                location.Id,
-                Math.Max(1, (int)Math.Round(stopwatch.Elapsed.TotalMilliseconds)),
-                true,
-                checkedAt);
+            await client.ConnectAsync(endpoint.Address, endpoint.Port, timeout.Token);
+            return Math.Max(1, (int)Math.Round(stopwatch.Elapsed.TotalMilliseconds));
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
         }
-        catch
+        catch (Exception exception) when (exception is SocketException or OperationCanceledException or ArgumentException)
         {
-            return new LocationQualitySnapshot(location.Id, null, false, checkedAt);
+            return null;
+        }
+        finally
+        {
+            _connections.Release();
         }
     }
 }

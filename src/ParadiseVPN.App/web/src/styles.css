@@ -78,7 +78,37 @@ img { -webkit-user-drag: none; }
   display: grid; grid-template-columns: minmax(0, 1fr);
   gap: 16px; align-items: start; max-width: 660px; margin: 8px auto 0;
 }
-.connection-status { animation: paradise-forward var(--motion-enter) var(--motion-easing) both; }
+.home-plan-active {
+  display: inline-flex; align-items: center; gap: 6px;
+}
+.home-plan-active::before {
+  content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--mui-palette-success-main);
+}
+.connection-status {
+  display: flex; flex-direction: column; align-items: center;
+  text-align: center; gap: 8px; padding-block: 4px 12px;
+}
+.connection-logo {
+  display: grid; width: 128px; height: 128px; place-items: center; color: var(--paradise-on-surface);
+}
+.connection-logo .brand-mark {
+  transition: transform 280ms var(--motion-easing), background-color var(--motion-enter) ease;
+}
+.connection-logo[data-phase="Connecting"] { color: var(--mui-palette-warning-main); }
+.connection-logo[data-phase="Connecting"] .brand-mark { transform: scale(.75); }
+.connection-logo[data-phase="Connected"] { color: var(--paradise-accent); }
+.connection-logo[data-phase="Connected"] .brand-mark { transition-duration: 360ms, var(--motion-enter); }
+.connection-status-icon { display: grid; place-items: center; color: var(--mui-palette-warning-main); }
+.connection-status-icon[data-error="true"] { color: var(--mui-palette-error-main); }
+.connection-copy { animation: paradise-forward var(--motion-enter) var(--motion-easing) both; }
+.home-vpn-button.MuiButton-contained.MuiButton-colorPrimary { min-height: 56px; border: 0; }
+.home-vpn-button.MuiButton-contained.MuiButton-colorPrimary[data-connected="true"] {
+  color: var(--paradise-on-accent); background-color: var(--paradise-accent);
+}
+.home-vpn-button.MuiButton-contained.MuiButton-colorPrimary[data-connected="true"]:hover {
+  background-color: color-mix(in srgb, var(--paradise-accent), var(--paradise-on-accent) 10%);
+}
+.home-metrics .MuiChip-root { padding-inline-start: 5px; }
 .location-link.MuiButtonBase-root {
   display: flex; align-items: center; gap: 14px;
   text-align: start; min-width: 0; min-height: 56px; padding: 12px;

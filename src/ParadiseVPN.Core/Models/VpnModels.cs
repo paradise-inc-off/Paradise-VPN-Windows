@@ -1,9 +1,10 @@
-using System.Globalization;
 using System.Text;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 
 namespace ParadiseVPN.Core.Models;
+
+public readonly record struct VpnProbeEndpoint(string Address, int Port, bool IsFallback = false);
 
 public sealed record VpnLocation(
     string Id,
@@ -19,16 +20,16 @@ public sealed record VpnLocation(
     DateTimeOffset? QualityCheckedAt = null,
     bool IsPinned = false)
 {
+    public string? LegacyId { get; init; }
+    public IReadOnlyList<VpnProbeEndpoint> ProbeEndpoints { get; init; } = [];
     public string Flag => ResolvedCountryCode is { } code ? FlagEmoji(code) : IsAutomatic ? "" : "🌐";
 
     public string DisplayTitle
     {
         get
         {
-            if (IsAutomatic)
-                return "Auto";
             var title = SpaceRun.Replace(BracketNote.Replace(Name, " "), " ").Trim();
-            title = StripRegionalIndicator(title);
+            title = StripRegionalIndicator(title).TrimStart('⭐', '★', '☆', '\uFE0F').Trim();
             if (ResolvedCountryCode is { } code)
             {
                 var prefixed = Regex.Match(title, @"^(?<code>[A-Za-z]{2})(?:[\s._-]+)(?<rest>.+)$");
@@ -43,19 +44,7 @@ public sealed record VpnLocation(
         .Select(match => match.Groups[1].Value.Trim())
         .Where(value => value.Length > 0));
 
-    public string Subtitle
-    {
-        get
-        {
-            if (!string.IsNullOrWhiteSpace(Note))
-                return Note;
-            if (!IsAutomatic)
-                return "";
-            return CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "en"
-                ? "Bypasses jammers • Gemini works"
-                : "Обходит глушилки • Работает Gemini";
-        }
-    }
+    public string Subtitle => Note;
 
     public string? ResolvedCountryCode
     {

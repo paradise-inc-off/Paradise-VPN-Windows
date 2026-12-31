@@ -15,7 +15,7 @@ using Windows.ApplicationModel;
 
 namespace ParadiseVPN.App.ViewModels;
 
-public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
+public sealed partial class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
 {
     private const string StartupTaskId = "ParadiseVPNStartup";
     private readonly TokenVault _vault = new();
@@ -28,23 +28,17 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
     private readonly LocalProxyHost _proxy = new();
     private readonly RealtimeTelemetryService _telemetry = new();
     private readonly LocationQualityService _locationQuality = new();
-    private readonly SessionHistoryService _sessionHistory = new();
+    private SessionHistoryService? _sessionHistory;
+    private long? _accountId;
     private readonly Dictionary<string, LocationQualitySnapshot> _locationQualityById = new(StringComparer.Ordinal);
     private readonly string _selectionPath = Path.Combine(AppOptions.DataDirectory, "selected-location.txt");
     private readonly string _onboardingPath = Path.Combine(AppOptions.DataDirectory, "onboarding-v1.complete");
-    private IReadOnlyList<SubscriptionNode> _subscriptionNodes = [];
-    private IReadOnlyList<ServerInfo> _cabinetServers = [];
-    private CancellationTokenSource? _connectionCts;
-    private bool _checkingTransport;
-    private DateTimeOffset _lastTransportCheck;
-    private DateTimeOffset _healthGraceUntil;
-    private DateTimeOffset _healthWindowStart;
-    private int _healthFailures;
-    private int _healthRestarts;
-    private bool _healthRestarting;
-    private bool _usesProviderBalancing;
     private string? _subscriptionUrl;
-    private string? _rawXrayJson;
+    private int _accountGeneration;
+    private int _accountRequest;
+    private int _profileRequest;
+    private int _giftRequest;
+    private int _busyOperations;
     private long? _subscriptionId;
     private SubscriptionInfo? _subscription;
     private readonly AppUpdateService _updateService = new();
@@ -408,7 +402,10 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
         : L("Системный прокси — 127.0.0.1:10809", "System proxy — 127.0.0.1:10809");
     public string ProxyAddress => LocalProxyHost.Endpoint;
 
-    public void SetVpnConnectionMode(VpnConnectionMode mode) => VpnConnectionMode = mode;
+    public void SetVpnConnectionMode(VpnConnectionMode mode)
+    {
+        if (!IsConnectionTransitioning && !IsConnected) VpnConnectionMode = mode;
+    }
 
     public ApplicationRoutingMode ApplicationRoutingMode
     {
@@ -449,7 +446,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
     }
     public string DiagnosticsSummary { get => _diagnosticsSummary; private set => Set(ref _diagnosticsSummary, value); }
     public string SessionHistorySummary { get => _sessionHistorySummary; private set => Set(ref _sessionHistorySummary, value); }
-    public IReadOnlyList<SessionHistoryEntry> SessionHistoryEntries => _sessionHistory.Load();
+    public IReadOnlyList<SessionHistoryEntry> SessionHistoryEntries => _sessionHistory?.Load() ?? [];
     public string PaymentStatusText { get => _paymentStatusText; private set => Set(ref _paymentStatusText, value); }
     public bool LegalConsentRequired => _legalConsent.Required;
     public bool LegalConsentPrechecked => _legalConsent.Prechecked;
@@ -460,7 +457,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
     public PaymentMethodInfo? SelectedPaymentMethod { get => _selectedPaymentMethod; set => Set(ref _selectedPaymentMethod, value); }
     public string Hwid => _hwidProvider.GetOrCreate();
     public string VersionText => $"Windows · {AppOptions.Version}";
-    public int LocationCount => Math.Max(0, Locations.Count - 1);
+    public int LocationCount => Locations.Count(location => !location.IsAutomatic);
     public string LocationCountText => LocationCount > 0
         ? L($"{LocationCount} доступно", $"{LocationCount} available")
         : L("Загружаем из подписки", "Loading from subscription");
@@ -488,8 +485,6 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
                 OnPropertyChanged(nameof(IsGiftBuyTab));
                 OnPropertyChanged(nameof(IsGiftActivateTab));
                 OnPropertyChanged(nameof(IsGiftMyGiftsTab));
-                if (value == "my_gifts")
-                    _ = LoadMyGiftsAsync();
             }
         }
     }
@@ -596,8 +591,8 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
 
     private void ClearVpnConfiguration()
     {
-        _rawXrayJson = null;
-        _subscriptionNodes = [];
+        ++_profileRequest;
+        _locationQualityById.Clear();
         Locations.Clear();
         SelectedLocation = null;
         OnPropertyChanged(nameof(LocationCount));
@@ -661,13 +656,11 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
         }
     }
 
-    public string SelectedLocationName => SelectedLocation?.DisplayTitle ?? "Auto";
-    public string SelectedLocationSubtitle => SelectedLocation is { IsAutomatic: false }
-        ? L("Выбранная локация", "Selected location")
-        : L("Обходит глушилки • Работает Gemini", "Bypasses jammers • Gemini works");
-    public string SelectedLocationFlag => SelectedLocation?.Flag ?? "✦";
-    public string SelectedLocationFlagAsset => SelectedLocation?.FlagAsset ?? "Assets/BrandMarkCompact.png";
-    public string SelectedLocationProtocol => SelectedLocation?.Protocol ?? "VLESS";
+    public string SelectedLocationName => SelectedLocation?.DisplayTitle ?? L("Выберите локацию", "Choose a location");
+    public string SelectedLocationSubtitle => SelectedLocation?.Subtitle ?? "";
+    public string SelectedLocationFlag => SelectedLocation?.Flag ?? "🌐";
+    public string SelectedLocationFlagAsset => SelectedLocation?.FlagAsset ?? "";
+    public string SelectedLocationProtocol => SelectedLocation?.Protocol ?? "";
 
     public VpnConnectionState ConnectionState
     {
@@ -710,6 +703,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
     public string ConnectionSubtitle => ConnectionState switch
     {
         VpnConnectionState.Connected => L("Вы в Paradise", "You're in Paradise"),
+        VpnConnectionState.Connecting when _waitingForRoute => L("Нет связи через VPN. Повторяем проверку…", "VPN unreachable. Retrying…"),
         VpnConnectionState.Connecting => L("Проверяем сервер и запускаем защищённое соединение", "Checking the server and starting a secure connection"),
         VpnConnectionState.Disconnecting => L("Закрываем защищённый туннель", "Closing the protected tunnel"),
         VpnConnectionState.Error => string.IsNullOrWhiteSpace(ErrorMessage)
@@ -793,7 +787,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
             {
                 IsAuthenticated = true;
                 await LoadAccountAsync(refreshConfiguration: RefreshOnLaunch);
-            }, logoutOnUnauthorized: true);
+            });
         }
         finally
         {
@@ -918,119 +912,43 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
         });
     }
 
-    public async Task ToggleConnectionAsync()
-    {
-        switch (ConnectionState)
-        {
-            case VpnConnectionState.Connecting:
-                _connectionCts?.Cancel();
-                return;
-            case VpnConnectionState.Disconnecting:
-                return;
-            case VpnConnectionState.Connected:
-                await DisconnectAsync();
-                return;
-            default:
-                if (!IsBusy) await RunBusyAsync(ConnectAsync);
-                return;
-        }
-    }
-
-    public void SelectLocationFromQuickAction(string locationId)
-    {
-        var location = Locations.FirstOrDefault(candidate => candidate.Id == locationId);
-        if (location is null)
-            return;
-        SelectedLocation = location;
-    }
-
-    public async Task SelectLocationAsync(string locationId)
-    {
-        if (!CanUseVpn || IsConnectionTransitioning || IsBusy) return;
-        var location = Locations.FirstOrDefault(candidate => candidate.Id == locationId);
-        if (location is null || location.Id == SelectedLocation?.Id)
-            return;
-
-        var reconnect = ConnectionState == VpnConnectionState.Connected;
-        SelectedLocation = location;
-        if (!reconnect)
-            return;
-
-        CompleteSessionHistory();
-        ConnectionState = VpnConnectionState.Connecting;
-        _connectionCts?.Cancel();
-        _connectionCts?.Dispose();
-        _connectionCts = new CancellationTokenSource();
-        var cancellationToken = _connectionCts.Token;
-
-        try
-        {
-            await DisconnectTransportAsync();
-            if (string.IsNullOrWhiteSpace(_rawXrayJson))
-                throw new InvalidOperationException(L("Конфигурация VPN не загружена.", "VPN configuration is not loaded."));
-            var config = _configBuilder.Build(
-                _rawXrayJson,
-                location,
-                DnsProfile.Automatic,
-                ApplicationRoutingMode,
-                ParseSelectedApplications(),
-                _subscriptionNodes,
-                _vpnConnectionMode,
-                IsDomainRoutingEnabled,
-                IsDomainWhitelist,
-                _domainRules,
-                BlockAdsAndTrackers,
-                Fragmentation);
-            await ConnectTransportAsync(config, cancellationToken);
-            _healthFailures = 0;
-            _healthGraceUntil = DateTimeOffset.UtcNow.AddSeconds(15);
-            _lastTransportCheck = DateTimeOffset.UtcNow;
-            ConnectionState = VpnConnectionState.Connected;
-            _sessionStartedAt = DateTimeOffset.UtcNow;
-            _lastSessionDownloadedBytes = 0;
-            _lastSessionUploadedBytes = 0;
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            ConnectionState = VpnConnectionState.Disconnected;
-        }
-        catch (Exception exception)
-        {
-            SetError(FriendlyError(exception));
-            ConnectionState = VpnConnectionState.Error;
-        }
-    }
-
-    public Task RefreshAsync() => RunBusyAsync(() => LoadAccountAsync(refreshConfiguration: true));
+    public Task RefreshAsync() => IsConnectionTransitioning || IsBusy ? Task.CompletedTask :
+        RunBusyAsync(() => LoadAccountAsync(refreshConfiguration: true));
 
     public Task RefreshLocationQualityAsync() => RunBusyAsync(RefreshLocationQualityCoreAsync);
 
-    public Task BackgroundRefreshAsync() => RunBusyAsync(
-        () => LoadAccountAsync(refreshConfiguration: false), clearNotices: false);
+    public Task BackgroundRefreshAsync() => IsBusy || IsConnectionTransitioning ? Task.CompletedTask :
+        RunBusyAsync(() => LoadAccountAsync(refreshConfiguration: false), clearNotices: false);
 
     public void RefreshRunningApplications()
     {
-        var selected = ParseSelectedApplications().ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var selected = SavedApplicationPaths().ToHashSet(StringComparer.OrdinalIgnoreCase);
         var discovered = new Dictionary<string, RunningApplicationItem>(StringComparer.OrdinalIgnoreCase);
         foreach (var process in Process.GetProcesses())
         {
             try
             {
                 var name = process.ProcessName.Trim();
-                if (string.IsNullOrWhiteSpace(name) || discovered.ContainsKey(name))
+                if (string.IsNullOrWhiteSpace(name))
                     continue;
                 string? path = null;
                 try { path = process.MainModule?.FileName; } catch { /* protected system processes may not expose a path */ }
-                if (string.IsNullOrWhiteSpace(path)) continue;
+                if (string.IsNullOrWhiteSpace(path) || discovered.ContainsKey(path)) continue;
                 var item = new RunningApplicationItem(name, path, selected.Contains(path));
                 item.PropertyChanged += RunningApplication_PropertyChanged;
-                discovered.Add(name, item);
+                discovered.Add(path, item);
                 _ = LoadApplicationIconAsync(item);
             }
             catch { /* an exited process can disappear during enumeration */ }
             finally { process.Dispose(); }
         }
 
+        foreach (var path in selected.Where(path => !discovered.ContainsKey(path)))
+        {
+            var item = new RunningApplicationItem(Path.GetFileNameWithoutExtension(path), path, true);
+            item.PropertyChanged += RunningApplication_PropertyChanged;
+            discovered.Add(path, item);
+        }
         RunningApplications.Clear();
         foreach (var item in discovered.Values.OrderBy(item => item.DisplayName, StringComparer.CurrentCultureIgnoreCase))
             RunningApplications.Add(item);
@@ -1046,10 +964,9 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
     {
         if (e.PropertyName != nameof(RunningApplicationItem.IsSelected))
             return;
-        SplitTunnelProcesses = string.Join(Environment.NewLine, RunningApplications
+        SplitTunnelProcesses = System.Text.Json.JsonSerializer.Serialize(RunningApplications
             .Where(item => item.IsSelected)
-            .Select(item => item.ExecutablePath)
-            .Take(32));
+            .Select(item => item.ExecutablePath));
         OnPropertyChanged(nameof(ApplicationRoutingSummary));
     }
 
@@ -1063,87 +980,22 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
 
     public void UpdateRealtimeTelemetry()
     {
-        if (IsConnected && !CanUseVpn)
+        if (IsAuthenticated && !_session.HasStoredSession)
         {
-            ClearVpnConfiguration();
-            _ = DisconnectAsync();
-            OnPropertyChanged(nameof(CanUseVpn));
+            _ = EndSessionAsync(authExpired: true);
             return;
         }
-        if (IsConnected && !_checkingTransport && !_healthRestarting && DateTimeOffset.UtcNow - _lastTransportCheck > TimeSpan.FromSeconds(20))
-            _ = CheckTransportAsync();
+        if (_connectionCts is not null && (IsConnected || _waitingForRoute) && !CanUseVpn)
+        {
+            CompleteSessionHistory();
+            ClearVpnConfiguration();
+            _ = DisconnectAsync(VpnAccessReason);
+            return;
+        }
         var telemetry = _telemetry.Sample(ConnectionState);
         _lastSessionDownloadedBytes = telemetry.SessionDownloadedBytes;
         _lastSessionUploadedBytes = telemetry.SessionUploadedBytes;
         ApplyTelemetry(telemetry);
-    }
-
-    private async Task CheckTransportAsync()
-    {
-        _checkingTransport = true;
-        _lastTransportCheck = DateTimeOffset.UtcNow;
-        var generation = _connectionCts;
-        try
-        {
-            if (DateTimeOffset.UtcNow < _healthGraceUntil) return;
-            var running = IsProxyMode ? _proxy.IsRunning : await _tunnel.CheckRunningAsync();
-            if (generation != _connectionCts || !IsConnected) return;
-            var healthy = running && (_usesProviderBalancing || await ConnectivityProbe.CheckAsync(IsProxyMode, CancellationToken.None));
-            if (generation != _connectionCts || !IsConnected) return;
-            if (healthy)
-            {
-                _healthFailures = 0;
-                return;
-            }
-            _healthFailures++;
-            if (_healthFailures >= 2 && AllowHealthRestart())
-            {
-                _healthFailures = 0;
-                _healthRestarting = true;
-                try { await RecoverNetworkAsync(); }
-                finally { _healthRestarting = false; }
-                return;
-            }
-            if (!running && _healthRestarts >= 8)
-            {
-                CompleteSessionHistory();
-                await DisconnectTransportAsync();
-                ConnectionState = VpnConnectionState.Error;
-                SetError(L("Процесс VPN остановлен. Подключитесь повторно.", "VPN process stopped. Connect again."));
-            }
-        }
-        catch (Exception exception)
-        {
-            if (generation == _connectionCts)
-            {
-                ConnectionState = VpnConnectionState.Error;
-                SetError(FriendlyError(exception));
-            }
-        }
-        finally { _checkingTransport = false; }
-    }
-
-    private bool AllowHealthRestart()
-    {
-        var now = DateTimeOffset.UtcNow;
-        if (now - _healthWindowStart > TimeSpan.FromMinutes(30))
-        {
-            _healthWindowStart = now;
-            _healthRestarts = 0;
-        }
-        if (_healthRestarts >= 8) return false;
-        _healthRestarts++;
-        return true;
-    }
-
-    public async Task RecoverNetworkAsync()
-    {
-        if (!IsConnected || IsBusy || IsConnectionTransitioning) return;
-        await RunBusyAsync(async () =>
-        {
-            await DisconnectAsync();
-            await ConnectAsync();
-        });
     }
 
     public async Task RenewAsync(RenewalOption option)
@@ -1317,7 +1169,12 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
         });
     }
 
-    public void SetGiftTab(string tab) => GiftCurrentTab = tab;
+    public async Task SetGiftTabAsync(string tab)
+    {
+        if (!IsAuthenticated || tab is not ("buy" or "activate" or "my_gifts")) return;
+        GiftCurrentTab = tab;
+        if (tab == "my_gifts") await LoadMyGiftsAsync();
+    }
 
     public void InitializeGiftPeriodOptions()
     {
@@ -1335,8 +1192,10 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
         string? paymentUrl = null;
         await RunBusyAsync(async () =>
         {
+            var generation = _accountGeneration;
             var tariffId = _subscription?.TariffId ?? 1;
             var result = await _session.BuyGiftAsync(tariffId, SelectedGiftPeriodDays, "balance", null);
+            if (generation != _accountGeneration || !IsAuthenticated) return;
             if (!string.IsNullOrEmpty(result.PaymentUrl))
             {
                 paymentUrl = result.PaymentUrl;
@@ -1344,7 +1203,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
             }
             else if (!string.IsNullOrEmpty(result.EffectiveCode))
             {
-                SetSuccess(L($"Подарочный код создан: {result.EffectiveCode}", $"Gift code created: {result.EffectiveCode}"));
+                SetSuccess(L("Подарок создан. Код доступен во вкладке «Мои подарки».", "Gift created. The code is available in My gifts."));
                 GiftCurrentTab = "my_gifts";
                 await LoadMyGiftsAsync();
             }
@@ -1354,25 +1213,26 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
                 GiftCurrentTab = "my_gifts";
                 await LoadMyGiftsAsync();
             }
-            await LoadAccountAsync(refreshConfiguration: false);
+            if (generation == _accountGeneration && IsAuthenticated)
+                await LoadAccountAsync(refreshConfiguration: false);
         }, clearNotices: false);
         return paymentUrl;
     }
 
     public async Task LoadMyGiftsAsync()
     {
+        if (!IsAuthenticated) return;
+        var request = ++_giftRequest;
+        MyGifts.Clear();
         try
         {
             var response = await _session.GetGiftsListAsync();
-            MyGifts.Clear();
-            if (response?.Items is not null)
-            {
-                foreach (var item in response.Items)
-                    MyGifts.Add(item);
-            }
+            if (request != _giftRequest || !IsAuthenticated) return;
+            ReplaceCollection(MyGifts, response.Items);
         }
-        catch
+        catch (Exception exception)
         {
+            if (request == _giftRequest && IsAuthenticated) SetError(FriendlyError(exception));
         }
     }
 
@@ -1559,139 +1419,54 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
         SetSuccess("");
     }
 
-    private int _accountGeneration;
+    public Task LogoutAsync() => EndSessionAsync();
 
-    public async Task LogoutAsync()
+    private async Task EndSessionAsync(bool authExpired = false)
     {
-        _accountGeneration++;
+        ++_accountGeneration;
+        ++_accountRequest;
+        ++_giftRequest;
         IsAuthenticated = false;
-        CompleteSessionHistory();
-        _connectionCts?.Cancel();
-        var logout = _session.LogoutAsync();
-        try { await DisconnectTransportAsync(); }
+        var stopping = DisconnectAsync();
+        ClearVpnConfiguration();
+        _accountId = null;
+        _sessionHistory = null;
+        RefreshSessionHistorySummary();
+        _subscriptionUrl = null;
+        _subscriptionId = null;
+        _subscription = null;
+        _configurationBlockReason = null;
+        _previousBalanceKopeks = null;
+        _trialInfo = null;
+        UserName = "Paradise VPN";
+        UserEmail = SubscriptionLink = ReferralLink = ReferralCode = "";
+        ReferralMetrics = ReferralSummary = PaymentStatusText = "";
+        GiftSummary = TicketSummary = SubscriptionStatus = SubscriptionTime = "";
+        DeviceUsage = TrafficText = LastRefreshText = LastAccountRefreshText = "";
+        BalanceText = "0 ₽";
+        TariffName = "Paradise VPN";
+        IsSubscriptionActive = AutopayEnabled = false;
+        TrafficPercent = 0;
+        SelectedPaymentMethod = null;
+        PurchaseTariffs = [];
+        MyGifts.Clear();
+        GiftCurrentTab = "buy";
+        SelectedGiftPeriodDays = 14;
+        GiftPaymentSource = "balance";
+        Devices.Clear();
+        RenewalOptions.Clear();
+        PaymentMethods.Clear();
+        Tickets.Clear();
+        ClearNotices();
+        try
+        {
+            if (!authExpired) await _session.LogoutAsync();
+        }
         finally
         {
-            _rawXrayJson = null;
-            _subscriptionUrl = null;
-            _subscription = null;
-            SubscriptionLink = "";
-            _subscriptionNodes = [];
-            Locations.Clear();
-            Devices.Clear();
-            RenewalOptions.Clear();
-            PaymentMethods.Clear();
-            Tickets.Clear();
-            ConnectionState = VpnConnectionState.Disconnected;
-            await logout;
-        }
-    }
-
-    private async Task ConnectAsync()
-    {
-        try { await LoadAccountAsync(refreshConfiguration: false); }
-        catch (Exception exception) { SetError(FriendlyError(exception)); return; }
-        if (!CanUseVpn) { SetError(VpnAccessReason); return; }
-        if (!Uri.TryCreate(_subscriptionUrl, UriKind.Absolute, out var subscriptionUri))
-        {
-            SetError(L("Нет доступной конфигурации. Обновите подписку.", "No configuration is available. Update your subscription."));
-            ConnectionState = VpnConnectionState.Error;
-            return;
-        }
-
-        ClearNotices();
-        ConnectionState = VpnConnectionState.Connecting;
-        _connectionCts?.Dispose();
-        _connectionCts = new CancellationTokenSource();
-        var cancellationToken = _connectionCts.Token;
-        VpnLocation? selected = null;
-        try
-        {
-            var requestedId = SelectedLocation?.Id ?? _preferredLocationId;
-            await RefreshSubscriptionConfigurationAsync(subscriptionUri, cancellationToken);
-            selected = Locations.FirstOrDefault(location => location.Id == requestedId);
-            if (selected is null)
-                throw new InvalidOperationException(L("Выбранная локация больше не найдена. Обновите список серверов.", "The selected location is no longer available. Update the server list."));
-            SelectedLocation = selected;
-            var config = _configBuilder.Build(
-                _rawXrayJson!,
-                selected,
-                DnsProfile.Automatic,
-                ApplicationRoutingMode,
-                ParseSelectedApplications(),
-                _subscriptionNodes,
-                _vpnConnectionMode,
-                IsDomainRoutingEnabled,
-                IsDomainWhitelist,
-                _domainRules,
-                BlockAdsAndTrackers,
-                Fragmentation);
-            await ConnectTransportAsync(config, cancellationToken);
-            _healthFailures = 0;
-            _healthGraceUntil = DateTimeOffset.UtcNow.AddSeconds(15);
-            _lastTransportCheck = DateTimeOffset.UtcNow;
-            ConnectionState = VpnConnectionState.Connected;
-            _sessionStartedAt = DateTimeOffset.UtcNow;
-            _lastSessionDownloadedBytes = 0;
-            _lastSessionUploadedBytes = 0;
-            await RefreshDevicesAsync();
-        }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-        {
-            ConnectionState = VpnConnectionState.Disconnected;
-        }
-        catch (Exception exception)
-        {
-            await DisconnectTransportAsync();
-            SetError(FriendlyError(exception));
-            ConnectionState = VpnConnectionState.Error;
-        }
-    }
-
-    private async Task ConnectTransportAsync(string config, CancellationToken cancellationToken)
-    {
-        try
-        {
-            var usesBalancer = XrayConfigBuilder.UsesBalancer(config);
-            if (IsProxyMode) await _proxy.ConnectAsync(config, cancellationToken);
-            else await _tunnel.ConnectAsync(config, cancellationToken);
-            _usesProviderBalancing = usesBalancer;
-            if (usesBalancer)
-            {
-                DiagnosticsSummary = L("Ядро запущено. Доступность выходов проверяет Xray.", "Core started. Xray checks outbound availability.");
-                return;
-            }
-            var available = await ConnectivityProbe.CheckAsync(IsProxyMode, cancellationToken);
-            DiagnosticsSummary = available
-                ? L("HTTPS доступен. Маршрут определяется профилем; IP выхода отдельно не проверен.", "HTTPS is reachable. Profile routing applies; exit IP is not independently verified.")
-                : L("Ядро запущено. Проверка HTTPS ещё не прошла.", "Core started. The HTTPS check has not passed yet.");
-        }
-        catch
-        {
-            await DisconnectTransportAsync();
-            throw;
-        }
-    }
-
-    private async Task DisconnectTransportAsync()
-    {
-        await _proxy.DisconnectAsync();
-        await _tunnel.DisconnectAsync();
-    }
-
-    private async Task DisconnectAsync()
-    {
-        ClearNotices();
-        CompleteSessionHistory();
-        ConnectionState = VpnConnectionState.Disconnecting;
-        try
-        {
-            await DisconnectTransportAsync();
-            ConnectionState = VpnConnectionState.Disconnected;
-        }
-        catch (Exception exception)
-        {
-            SetError(FriendlyError(exception));
-            ConnectionState = VpnConnectionState.Error;
+            await stopping;
+            if (authExpired && !IsAuthenticated)
+                SetError(L("Сессия истекла. Войдите снова.", "Your session has expired. Sign in again."));
         }
     }
 
@@ -1700,8 +1475,38 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
         bool refreshConfiguration = true)
     {
         var generation = _accountGeneration;
+        var request = ++_accountRequest;
         var snapshot = await _session.LoadAsync(cancellationToken);
-        if (generation != _accountGeneration) return;
+        EnsureAccountCurrent();
+        var changed = _accountId != snapshot.User.Id || _subscriptionId != snapshot.Subscription?.Id ||
+            !string.Equals(_subscriptionUrl, snapshot.SubscriptionUrl, StringComparison.Ordinal);
+        if (changed)
+        {
+            CompleteSessionHistory();
+            ClearVpnConfiguration();
+            if (_connectionCts is not null && _connectionCts.Token != cancellationToken)
+                await DisconnectAsync();
+            else if (_activeProbe is not null)
+            {
+                _activeProbe = null;
+                await StopTransportAsync();
+            }
+            EnsureAccountCurrent();
+        }
+        if (_accountId != snapshot.User.Id)
+        {
+            _accountId = snapshot.User.Id;
+            _sessionHistory = new SessionHistoryService(snapshot.User.Id);
+            RefreshSessionHistorySummary();
+        }
+
+        void EnsureAccountCurrent()
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (generation != _accountGeneration || request != _accountRequest || !IsAuthenticated)
+                throw new OperationCanceledException();
+        }
+
         UserName = snapshot.User.DisplayName;
         UserEmail = snapshot.User.Email ?? snapshot.User.Username ?? "";
 
@@ -1719,7 +1524,6 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
         SubscriptionLink = snapshot.SubscriptionUrl ?? "";
         _subscriptionId = snapshot.Subscription?.Id;
         _subscription = snapshot.Subscription;
-        _cabinetServers = snapshot.Subscription?.Servers ?? [];
 
         if (snapshot.Subscription is { } subscription)
         {
@@ -1757,8 +1561,10 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
         OnPropertyChanged(nameof(VpnAccessReason));
         if (!CanUseVpn)
         {
+            CompleteSessionHistory();
             ClearVpnConfiguration();
-            if (IsConnected || IsConnectionTransitioning) await DisconnectAsync();
+            if (_connectionCts is not null) await DisconnectAsync(VpnAccessReason);
+            if (generation != _accountGeneration || request != _accountRequest) throw new OperationCanceledException();
         }
         ReplaceCollection(RenewalOptions, snapshot.RenewalOptions);
         ReplaceCollection(PaymentMethods, snapshot.PaymentMethods
@@ -1867,15 +1673,17 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
         return value.Trim().TrimEnd('.');
     }
 
-    private IReadOnlyList<string> ParseSelectedApplications()
+    private IReadOnlyList<string> ParseSelectedApplications() =>
+        IsApplicationRoutingEnabled ? SavedApplicationPaths() : [];
+
+    private IReadOnlyList<string> SavedApplicationPaths()
     {
-        if (!IsApplicationRoutingEnabled)
-            return [];
-        return SplitTunnelProcesses
-            .Split(['\r', '\n', ',', ';'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Where(value => !string.IsNullOrWhiteSpace(value))
-            .Take(32)
-            .ToArray();
+        if (SplitTunnelProcesses.StartsWith('['))
+        {
+            try { return System.Text.Json.JsonSerializer.Deserialize<string[]>(SplitTunnelProcesses) ?? []; }
+            catch (System.Text.Json.JsonException) { return []; }
+        }
+        return SplitTunnelProcesses.Split(['\r', '\n'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
     }
 
     private void CompleteSessionHistory()
@@ -1885,7 +1693,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
         var endedAt = DateTimeOffset.UtcNow;
         if (endedAt - startedAt >= TimeSpan.FromSeconds(2))
         {
-            _sessionHistory.Append(new SessionHistoryEntry(
+            _sessionHistory?.Append(new SessionHistoryEntry(
                 startedAt,
                 endedAt,
                 SelectedLocationName,
@@ -1900,7 +1708,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
 
     private void RefreshSessionHistorySummary()
     {
-        var summary = SessionHistoryService.SummarizeWeek(_sessionHistory.Load(), DateTimeOffset.UtcNow);
+        var summary = SessionHistoryService.SummarizeWeek(SessionHistoryEntries, DateTimeOffset.UtcNow);
         SessionHistorySummary = summary.Duration <= TimeSpan.Zero
             ? L("За неделю: нет завершённых сессий", "This week: no completed sessions")
             : L(
@@ -1922,35 +1730,39 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
         OnPropertyChanged(nameof(LegalConsentPrechecked));
     }
 
-    private async Task RefreshSubscriptionConfigurationAsync(Uri uri, CancellationToken cancellationToken)
+    private async Task<string> RefreshSubscriptionConfigurationAsync(Uri uri, CancellationToken cancellationToken)
     {
-        if (!CanUseVpn) { ClearVpnConfiguration(); return; }
-        var generation = _accountGeneration;
+        if (!CanUseVpn) throw new InvalidOperationException(VpnAccessReason);
+        var request = ++_profileRequest;
         try
         {
-            // Locations come from complete profiles, never from a second URI-only response.
-            var json = await _subscriptionClient.GetXrayJsonAsync(uri, cancellationToken);
-            if (generation != _accountGeneration || !CanUseVpn) return;
-            _rawXrayJson = json;
-            _subscriptionNodes = [];
+            var raw = await _subscriptionClient.GetXrayJsonAsync(uri, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (request != _profileRequest || !CanUseVpn) throw new OperationCanceledException();
+            RebuildLocations(raw);
+            LastRefreshText = L($"Обновлено {DateTimeOffset.Now:dd.MM.yyyy · HH:mm}", $"Updated {DateTimeOffset.Now:MM/dd/yyyy · HH:mm}");
+            return raw;
         }
-        catch (SubscriptionClient.DeviceLimitException exception)
+        catch (CabinetApiException exception) when (request == _profileRequest &&
+            (exception is SubscriptionClient.DeviceLimitException || exception.StatusCode is
+                System.Net.HttpStatusCode.Unauthorized or System.Net.HttpStatusCode.Forbidden or System.Net.HttpStatusCode.NotFound))
         {
-            if (generation != _accountGeneration) return;
+            CompleteSessionHistory();
             ClearVpnConfiguration();
             _configurationBlockReason = exception.Message;
             OnPropertyChanged(nameof(CanUseVpn));
             OnPropertyChanged(nameof(VpnAccessReason));
+            if (_connectionCts is not null) await DisconnectAsync(exception.Message);
             throw;
         }
-        catch
-        {
-            if (string.IsNullOrWhiteSpace(_rawXrayJson))
-                ClearVpnConfiguration();
-            throw;
-        }
-        RebuildLocations();
-        LastRefreshText = L($"Обновлено {DateTimeOffset.Now:dd.MM.yyyy · HH:mm}", $"Updated {DateTimeOffset.Now:MM/dd/yyyy · HH:mm}");
+    }
+
+    private VpnLocation? FindLocation(string id)
+    {
+        var match = Locations.FirstOrDefault(location => location.Id == id || location.LegacyId == id);
+        if (match is not null || id != "auto") return match;
+        var automatic = Locations.Where(location => location.IsAutomatic).Take(2).ToArray();
+        return automatic.Length == 1 ? automatic[0] : Locations.Count == 1 ? Locations[0] : null;
     }
 
     public void TogglePinLocation(string locationId)
@@ -1962,11 +1774,12 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
         if (location is null || !location.CanPin)
             return;
 
-        var key = PinKey(location);
+        var key = location.Id;
         if (IsLocationPinned(location))
         {
-            _pinnedLocationIds.Remove(location.Id);
             _pinnedLocationIds.Remove(key);
+            if (location.LegacyId is { } legacy) _pinnedLocationIds.Remove(legacy);
+            _pinnedLocationIds.Remove(PinKey(location));
         }
         else
             _pinnedLocationIds.Add(key);
@@ -1976,12 +1789,13 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
         var selectedId = SelectedLocation?.Id ?? _preferredLocationId;
         var reordered = OrderLocations(Locations.Select(ApplyLocationQuality)).ToArray();
         SyncLocationsCollection(reordered);
-        SelectedLocation = Locations.FirstOrDefault(item => item.Id == selectedId) ?? Locations.FirstOrDefault();
+        SelectedLocation = FindLocation(selectedId);
         OnPropertyChanged(nameof(Locations));
     }
 
     private bool IsLocationPinned(VpnLocation location) =>
-        _pinnedLocationIds.Contains(location.Id) || _pinnedLocationIds.Contains(PinKey(location));
+        _pinnedLocationIds.Contains(location.Id) || (location.LegacyId is { } legacy && _pinnedLocationIds.Contains(legacy)) ||
+        (Locations.Count(item => PinKey(item) == PinKey(location)) <= 1 && _pinnedLocationIds.Contains(PinKey(location)));
 
     private static string PinKey(VpnLocation location)
     {
@@ -2026,16 +1840,11 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
             SelectedLocation = Locations.FirstOrDefault(loc => loc.Id == selectedId);
     }
 
-    private void RebuildLocations()
+    private void RebuildLocations(string raw)
     {
-        if (string.IsNullOrWhiteSpace(_rawXrayJson))
-            return;
-        var parsed = OrderLocations(_configBuilder.ParseLocations(_rawXrayJson, _subscriptionNodes, _cabinetServers)
-            .Select(ApplyLocationQuality))
-            .ToArray();
+        var parsed = OrderLocations(_configBuilder.ParseLocations(raw).Select(ApplyLocationQuality)).ToArray();
         SyncLocationsCollection(parsed);
-        SelectedLocation = Locations.FirstOrDefault(location => location.Id == _preferredLocationId)
-            ?? (_preferredLocationId == "auto" ? Locations.FirstOrDefault(location => location.IsAutomatic) : null);
+        SelectedLocation = FindLocation(_preferredLocationId);
         UpdateAutoRouteExplanation();
         OnPropertyChanged(nameof(LocationCount));
         OnPropertyChanged(nameof(LocationCountText));
@@ -2044,7 +1853,7 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
     private async Task RefreshLocationQualityCoreAsync()
     {
         var candidates = Locations
-            .Where(location => !location.IsAutomatic && !string.IsNullOrWhiteSpace(location.Address) && location.Port is > 0)
+            .Where(LocationQualityService.CanCheck)
             .Take(64)
             .ToArray();
         if (candidates.Length == 0)
@@ -2108,11 +1917,13 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
         OnPropertyChanged(nameof(SelectedLocationSubtitle));
     }
 
-    private async Task RefreshDevicesAsync()
+    private async Task RefreshDevicesAsync(CancellationToken token = default)
     {
         try
         {
-            var response = await _session.RefreshDevicesAsync();
+            var generation = _accountGeneration;
+            var response = await _session.RefreshDevicesAsync(token);
+            if (generation != _accountGeneration || token.IsCancellationRequested || !IsAuthenticated) return;
             ReplaceCollection(Devices, response.Devices);
             ClampReduceTarget();
             if (response.Limit > 0)
@@ -2123,38 +1934,25 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
         }
     }
 
-    private async Task RunBusyAsync(Func<Task> operation, bool logoutOnUnauthorized = false, bool clearNotices = true)
+    private async Task RunBusyAsync(Func<Task> operation, bool clearNotices = true)
     {
+        ++_busyOperations;
         IsBusy = true;
-        if (clearNotices)
-            ClearNotices();
+        var generation = _accountGeneration;
+        if (clearNotices) ClearNotices();
         try
         {
             await operation();
         }
-        catch (OperationCanceledException exception)
-        {
-            SetError(string.IsNullOrWhiteSpace(exception.Message) || exception.Message == "The operation was canceled."
-                ? L("Операция отменена.", "Operation canceled.")
-                : exception.Message);
-        }
-        catch (CabinetApiException exception)
-        {
-            SetError(exception.Message);
-            if (logoutOnUnauthorized && exception.StatusCode == System.Net.HttpStatusCode.Unauthorized)
-            {
-                await _session.LogoutAsync();
-                IsAuthenticated = false;
-            }
-        }
+        catch (Exception) when (generation != _accountGeneration) { }
         catch (Exception exception)
         {
-            SetError(FriendlyError(exception));
+            if (IsAuthenticated && !_session.HasStoredSession)
+                await EndSessionAsync(authExpired: true);
+            else
+                SetError(FriendlyError(exception));
         }
-        finally
-        {
-            IsBusy = false;
-        }
+        finally { IsBusy = --_busyOperations != 0; }
     }
 
     private static string FriendlyError(Exception exception) => exception switch
@@ -2410,9 +2208,9 @@ public sealed class MainViewModel : INotifyPropertyChanged, IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
-        _connectionCts?.Cancel();
-        _connectionCts?.Dispose();
-        await DisconnectTransportAsync();
+        ++_accountGeneration;
+        CancelConnection();
+        await StopTransportAsync();
         await _tunnel.DisposeAsync();
         await _proxy.DisposeAsync();
     }
